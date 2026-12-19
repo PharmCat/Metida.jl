@@ -599,6 +599,71 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         end
     end
 
+    @testset "    s10_linc KR components against independent differences" begin
+        lmm = Metida.LMM(@formula(var ~ sequence + period + formulation), df1;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.CSH),
+            repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(lmm; io = IOBuffer())
+        θ = copy(Metida.theta(lmm)); β = copy(Metida.coef(lmm))
+        η = Metida._kr_natural(lmm, θ)
+        comp = Metida._kr_components(lmm)
+        p = lmm.rankx
+        f(x) = vec(Matrix(Metida.sweep_β_cov(lmm, lmm.dv,
+            Metida._kr_internal(lmm, x), β; maxthreads = 1)))
+        for a in eachindex(η)
+            h = 1e-5 * max(abs(η[a]), 1.0)
+            xp = copy(η); xm = copy(η); xp[a] += h; xm[a] -= h
+            expected = reshape((f(xp) - f(xm)) ./ (2h), p, p)
+            @test maximum(abs, comp.P[a] - expected) < 1E-6 * max(1.0, maximum(abs, expected))
+        end
+        for block in 1:length(lmm.covstr.vcovblock)
+            vf = x -> Metida._kr_blockvec(x, lmm, lmm.dv, block)
+            q = length(lmm.covstr.vcovblock[block])
+            J2 = ForwardDiff.jacobian(x -> ForwardDiff.jacobian(vf, x), η)
+            for a in eachindex(η), b in eachindex(η)
+                ha = 1e-5 * max(abs(η[a]), 1.0); hb = 1e-5 * max(abs(η[b]), 1.0)
+                ea = zeros(length(η)); eb = zeros(length(η)); ea[a] = ha; eb[b] = hb
+                expected = (vf(η + ea + eb) - vf(η + ea - eb) -
+                    vf(η - ea + eb) + vf(η - ea - eb)) ./ (4ha * hb)
+                rows = (a - 1) * q^2 + 1:a * q^2
+                @test maximum(abs, J2[rows, b] - expected) < 1E-5
+            end
+        end
+        Φ = comp.phi
+        phi_f(x) = vec(inv(Matrix(Metida.sweep_β_cov(lmm, lmm.dv,
+            Metida._kr_internal(lmm, x), β; maxthreads = 1))))
+        J2phi = ForwardDiff.jacobian(x -> ForwardDiff.jacobian(phi_f, x), η)
+        for a in eachindex(η), b in eachindex(η)
+            direct = reshape(J2phi[(a - 1) * p^2 + 1:a * p^2, b], p, p)
+            identity = Φ * (comp.P[a] * Φ * comp.P[b] + comp.P[b] * Φ * comp.P[a] -
+                comp.Q[a, b] - comp.Q[b, a] + comp.R[a, b]) * Φ
+            @test maximum(abs, direct - identity) < 1E-9
+        end
+        L = Metida.lcontrast(lmm, 3; contrasts = :typeiii)
+        M = L' * inv(L * Φ * L') * L
+        A1 = 0.0; A2 = 0.0
+        for a in eachindex(comp.P), b in eachindex(comp.P)
+            MPa = M * Φ * comp.P[a] * Φ
+            MPb = M * Φ * comp.P[b] * Φ
+            A1 += comp.W[a, b] * tr(MPa) * tr(MPb)
+            A2 += comp.W[a, b] * tr(MPa * MPb)
+        end
+        c = size(L, 1)
+        B = (A1 + 6A2) / (2c)
+        g = ((c + 1) * A1 - (c + 4) * A2) / ((c + 2) * A2)
+        c1 = g / (3c + 2 * (1 - g))
+        c2 = (c - g) / (3c + 2 * (1 - g))
+        c3 = (c + 2 - g) / (3c + 2 * (1 - g))
+        E = inv(1 - A2 / c)
+        V = 2 / c * (1 + c1 * B) / ((1 - c2 * B)^2 * (1 - c3 * B))
+        eta = V / (2E^2)
+        ν = 4 + (c + 2) / (c * eta - 1)
+        λ = ν * E / (ν - 2)
+        shortcut = Metida._kr_contrast_df(comp, L)
+        @test ν ≈ shortcut.df rtol = 1E-10
+        @test λ ≈ shortcut.scale rtol = 1E-10
+    end
+
     # -------------------------------------------------------------- bootstrap --
     @testset "    bootstrap bookkeeping" begin
         lmm = _refmodel(); Metida.fit!(lmm)
