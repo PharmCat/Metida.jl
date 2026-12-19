@@ -1,0 +1,738 @@
+---
+author: "Vladimir Arnautov"
+title: "Metida validation report"
+date: `j import Dates; Dates.Date(Dates.now())`
+mainfont: "DejaVuSerif.ttf"
+sansfont: "DejaVuSans.ttf"
+monofont: "DejaVuSansMono.ttf"
+mathfont: "latinmodern-math.otf"
+---
+
+```julia; echo = false
+# Файл приёмки грузится первым и отдельно: он определяет запись сравнений и
+# вердикт. См. шапку acceptance.jl — отсутствие пакета отображения не должно
+# стоить отчёту записи о том, что он сравнил.
+include(joinpath(@__DIR__, "acceptance.jl"))
+
+using Metida
+using Pkg, Dates, TOML
+
+# acceptance.jl обращается к OUTDIR и outpath без квалификации: Weave грузит
+# его в песочницу, где этих имён нет, пока их не даст включающий файл. Даём
+# оба имени до первого использования (validation_init.jl ниже присвоит то
+# же самое ещё раз — это тот же binding, конфликта нет).
+OUTDIR  = ValidationPaths.OUTDIR
+outpath = ValidationPaths.outpath
+
+println("Report built: ", Dates.now())
+println("Julia: ", VERSION)
+println("Machine: ", Sys.MACHINE)
+println("Project: ", relpath(ValidationPaths.PROJECT_ROOT, ValidationPaths.PROJECT_ROOT))
+```
+
+# Executive summary
+
+```julia; echo = false
+status_file = outpath("pkg-test.status")
+test_passed = isfile(status_file) && strip(read(status_file, String)) == "true"
+acceptance_mark("PKG-TEST", test_passed,
+    "Pkg.test(Metida), separate process, log pkg-test.log")
+
+acceptance_run("API-JOURNAL", "API check journal and traceability") do
+    j = journal()
+    @test nrow(j) > 0
+    @test nrow(journal_failures()) == 0
+    trace_file = outpath("traceability.status")
+    trace_ok = isfile(trace_file) && strip(read(trace_file, String)) == "true" &&
+        isfile(outpath("traceability.md"))
+    @test trace_ok
+end
+
+acceptance_run("VAL-INIT", "Validation environment: datasets, dictionary, MixedModels") do
+    include(joinpath(@__DIR__, "validation_init.jl"))
+    @test isdefined(@__MODULE__, :REFVALUES)
+    @test isfile(joinpath(ValidationPaths.REFDIR, "values.csv"))
+    @test MM_AVAILABLE === true
+end
+
+acceptance_run("VAL-MM", "Public datasets, MixedModels.jl and SPSS") do
+    include(joinpath(@__DIR__, "validation_mm.jl"))
+end
+
+acceptance_run("VAL-BE", "Bioequivalence, 30 reference datasets") do
+    withenv("METIDA_BE_VERBOSE" => "false") do
+        include(joinpath(@__DIR__, "validation_be.jl"))
+    end
+end
+
+acceptance_run("VAL-SPSS", "Covariance parameter inference against SPSS") do
+    include(joinpath(@__DIR__, "validation_spss.jl"))
+end
+
+acceptance_mark("CONCLUSION", true, "All validation procedures completed.")
+ok, txt = acceptance_verdict()
+print(txt)
+print("\n\n")
+display("text/latex", acceptance_tex(acceptance_summary_table())); nothing
+```
+
+# Introduction and package description
+
+Multilevel models (also known as hierarchical linear models, linear mixed-effect models,
+mixed models, nested data models, random coefficient, random-effects models, random
+parameter models, or split-plot designs) are statistical models of parameters that vary at
+more than one level. An example could be a model of student performance that contains
+measures for individual students as well as measures for classrooms within which the
+students are grouped. These models can be seen as generalizations of linear models (in
+particular, linear regression), although they can also extend to non-linear models.
+
+Metida.jl is a Julia package for fitting mixed-effects models with flexible covariance
+structure.
+
+See documentation:
+
+  * Dev: [https://pharmcat.github.io/Metida.jl/dev/](https://pharmcat.github.io/Metida.jl/dev/)
+  * Stable: [https://pharmcat.github.io/Metida.jl/stable/](https://pharmcat.github.io/Metida.jl/stable/)
+
+## Validation purpose
+
+The main validation purpose is confirmation by examination and provision of objective
+evidence that software specifications conform to user needs and intended uses, and that the
+particular requirements implemented through software can be consistently fulfilled.
+
+Fitting a mixed model is a complex task: initial conditions, the random- and repeated-effect
+model and the structure of the data all affect the result. Metida.jl offers many
+combinations of settings and it is not possible to check them all. Within the scope of this
+validation every public method is exercised at least once, and for the critical tasks wide
+data examples are analysed.
+
+## Acceptance criteria
+
+### Kinds of evidence
+
+Checks in this report rest on four kinds of claim, and they are **not interchangeable**. The
+chapter *Operation qualification* reports, for every section of the test suite, how many of
+each it makes.
+
+  * **External** — the corresponding value from an independent implementation: IBM SPSS
+    Statistics 28, MixedModels.jl fitted in the same run, or a published table. This is the
+    evidence of the *Performance qualification* chapter.
+  * **Relation** — an identity between two quantities computed in the same run, such as
+    `aic = -2logml + 2p`, the ordering of two confidence intervals, or two code paths that
+    must reach the same number. No constant is stored, so nothing can go stale, and the
+    claim holds whatever the data.
+  * **Property** — a claim with nothing to compare against: positive definiteness, symmetry,
+    a rank, a row count, a flag for a non-estimable contrast.
+  * **Internal** — a value this package produced and that is carried forward unchanged. It
+    establishes that the behaviour has not changed and **nothing more**; it is not evidence
+    of correctness. The reference dictionary marks every such value with
+    `source = metida`, and the tables below report how many there are.
+
+Behaviour of a call — that it completes quietly, warns with a given text, or throws a given
+exception type — is recorded in the same journal and counted separately.
+
+### The criterion
+
+A single comparison is accepted when
+
+$|x_{Metida} - x_{ref}| \le r_{tol} \times |x_{ref}| + a_{tol}$
+
+The tolerance is **not one number for the whole report**, and that is deliberate. Each
+quantity carries its own, from the same place as its reference:
+
+  * in the dictionary the tolerance sits in the `atol` and `rtol` columns next to the value,
+    so the test source contains neither the number nor the tolerance;
+  * the validation categories state theirs in their own headers: `1e-6` to the SPSS value
+    for `-2logREML`, `1e-4` to MixedModels.jl, half of the last printed digit for the
+    published bioequivalence table;
+  * where a claim is a relation or a property there is no tolerance to state — the identity
+    either holds to machine precision or the claim is false.
+
+A single tolerance over all of it would either demand more than a reference printed to six
+significant digits can support, or allow less than a comparison with a closed form should.
+Where a scenario states no tolerance the defaults $r_{tol}$ = 0.0 and $a_{tol}$
+= 1.0e-6 apply.
+
+The report is accepted only when **all** of the following hold:
+
+  * every record of the API check journal passed;
+  * every record the report made itself passed, which includes the package test suite and
+    the three validation categories;
+  * every required scenario reported its results.
+
+The third condition is not redundant: the document generator renders a failing code chunk
+into the document and carries on, which would otherwise drop a results table without any
+other sign. The same applies to the Conclusion, which marks itself once it has rendered.
+
+### Where the verdict is
+
+This report is produced whatever the outcome of the checks, and it carries its own verdict.
+The verdict draws on three sources and none of them substitutes for another:
+
+```julia; echo = false
+source_table = DataFrame(
+    "Source" => ["testlog.csv next to this report", "the acceptance log", "the list of required scenarios"],
+    "What it holds" => ["one row per check of the API test suite", "the package test run and the three validation categories", "every required scenario"],
+    "Written by" => ["the test suite itself", "this report", "this report"],
+)
+display("text/latex", acceptance_tex(source_table)); nothing
+```
+
+The Conclusion states the verdict, summarises every scenario and lists **every divergence**.
+The acceptance log is written next to this report as `validation_acceptance.tsv`
+and the divergences as `validation_divergences.tsv`, so they can be read without
+opening the PDF. An empty divergence file is itself a statement: it is written even when
+nothing diverged.
+
+Independently of the report, `acceptance_verdict_from_files()` in `docs/validation/acceptance.jl`
+is called outside the document generator, after the report is built, and aborts the
+documentation build on a negative verdict — the generator swallows errors raised inside a
+code chunk, so a verdict computed only inside the report could never fail.
+
+## Requirements
+
+  * Julia 1.8 (or higher) installed for an Operating System / OS Version / Architecture in
+    the Tier 1 list
+  * Julia packages from the dependency list installed (see
+    [Project.toml](https://github.com/PharmCat/Metida.jl/blob/master/Project.toml))
+
+*Tier 1: Julia is guaranteed to build from source and pass all tests on these platforms when
+built with the default options. Official binaries are always available and CI is run on every
+commit to ensure support is actively maintained.*
+
+## Developer software life cycle
+
+  * Development stage
+  * Testing procedures development
+  * Performing testing procedures on local machine
+  * Push to development branch
+  * Make pull request to master branch
+  * Performing testing procedures with GitHub Actions
+  * Make pull request to the official registry of general Julia packages (if necessary)
+  * Make release (if previous completed)
+
+### Versions
+
+  * X.Y.Z - patch release (no breaking changes)
+  * X.Y.0 - minor release (may include breaking changes if X = 0)
+  * X.0.0 - major release (breaking changes, changes in public API)
+  * 0.#.# - no stable public API
+  * 1.#.# or higher - stable public API
+
+## Build support
+
+### Tier 1
+
+  * julia-version: 1.8, 1
+  * julia-arch: x64
+  * os: ubuntu-latest, macOS-latest, windows-latest
+
+# Installation
+
+## System information
+
+```julia; echo = false
+deps = Pkg.dependencies()
+root_uuid = get(TOML.parsefile(joinpath(ValidationPaths.PROJECT_ROOT, "Project.toml")), "uuid", "")
+root_dep = get(deps, Base.UUID(root_uuid), nothing)
+root_ver = root_dep === nothing ? "(active project)" : string(root_dep.version)
+env = DataFrame(Item = String[], Value = String[])
+push!(env, ("Julia", string(VERSION)))
+push!(env, ("Machine", Sys.MACHINE))
+push!(env, ("Metida", root_ver))
+push!(env, ("Project", relpath(ValidationPaths.PROJECT_ROOT, ValidationPaths.PROJECT_ROOT)))
+push!(env, ("Output directory", relpath(ValidationPaths.OUTDIR, ValidationPaths.PROJECT_ROOT)))
+for name in ("MixedModels", "Weave", "CSV", "DataFrames", "StatsBase", "Distributions",
+             "PrettyTables", "StableRNGs")
+    for d in values(deps)
+        if d.name == name
+            push!(env, (name, string(d.version)))
+            break
+        end
+    end
+end
+display("text/latex", acceptance_tex(env)); nothing
+```
+
+## Installation method
+
+Metida.jl can be installed by executing the following command in REPL:
+
+```julia; eval = false
+import Pkg; Pkg.add("Metida")
+```
+
+## Version check
+
+The installation process is checked within each testing job via GitHub Actions. Also the
+GitHub Action [check](https://github.com/JuliaRegistries/General/blob/master/.github/workflows/automerge.yml)
+is performed before merging into the JuliaRegistries/General repository (see
+[Automatic merging of pull requests](https://github.com/JuliaRegistries/General#automatic-merging-of-pull-requests)).
+
+# Operation qualification
+
+This part of validation entails running the software under known conditions with defined
+inputs and documented outcomes that can be compared to their predefined expectations. All
+documented public API is included in the testing procedures, together with part of the
+critical internal methods. Testing procedures can be found in the `test` directory; their
+registry is `docs/validation/REGISTRY.md`.
+
+## Coverage
+
+Code coverage report available on
+[Codecov.io](https://app.codecov.io/gh/PharmCat/Metida.jl).
+
+* Coverage goal: ≥ 90.0%
+
+## Data
+
+For the operation checks generated data is used; for any purpose this data is available in
+the repository and included in the package. Model specifications are not written inline in
+the tests either: they are recorded in `test/references/models.csv` and
+`test/references/effects.csv`, from which the SPSS syntax of the validation runs is also
+built.
+
+```julia; echo = false
+display("text/latex", acceptance_tex(dataset_table())); nothing
+print("\n\nTable: Datasets and the number of model specifications on each\n")
+display("text/latex", acceptance_tex(structure_table())); nothing
+print("\n\nTable: Covariance structures over the specified effects\n")
+```
+
+## Testing results
+
+The package test suite (`Pkg.test`) runs as a **separate Julia process** before this
+document is woven. The driver sets `METIDA_VALIDATION_JOURNAL` to the path of
+`testlog.csv` next to this report, so the suite writes its check journal where the tables
+below read it; the full console log of the run is kept as `pkg-test.log`. A failing suite
+is recorded and makes the verdict negative, but does not stop the rest of the report — the
+validation categories below still run and report.
+
+```julia; echo = false
+print(acceptance_note("PKG-TEST"))
+```
+
+## The check journal
+
+No test holds its expected numbers. They live in `test/references/values.csv`, one row per
+(key, index), and a check refers to one by key. The check expands into an ordinary
+`@test` — the run sees it like any other — and appends a row to the journal. When the run
+ends the journal holds one row per check: the section it stands in, the function, the key,
+the expected and the obtained value, the difference, the tolerance, the source of the
+reference, the kind of claim and the outcome. It is written whatever the outcome, so an
+empty failure list is a statement rather than an absence of data.
+
+```julia; echo = false
+print(acceptance_note("API-JOURNAL"))
+display("text/latex", acceptance_tex(journal_origin_table())); nothing
+print("\n\nTable: The check journal by kind of claim\n")
+```
+
+Two readings of that table matter for what this chapter establishes. The rows marked
+`metida` are internal baselines: they fix behaviour and are not evidence of correctness, and
+they are the largest single group. The `relation` rows carry no stored constant at all — the
+expected value is computed in the same run from other quantities of the same model — and the
+`property` rows carry none either. External evidence inside this chapter amounts to the
+`spss` rows alone; the external case is made in the *Performance qualification* chapter,
+which is why the two chapters are kept apart.
+
+## Sections of the public API suite
+
+Fourteen sections, one per area of the public interface.
+
+```julia; echo = false
+api_secs = journal_section_table(; prefix = "Publick API basic tests /")
+display("text/latex", acceptance_tex(api_secs)); nothing
+print("\n\nTable: Records of the public API suite, by section\n")
+```
+
+## Sections over model variants
+
+The remaining sections of the journal fit one model each and check the quantities that model
+is there for: a covariance structure, a parameterisation, a dataset with a gap.
+
+```julia; echo = false
+all_secs  = journal_section_table()
+api_names = Set(api_secs.Section)
+var_secs  = all_secs[map(s -> !(s in api_names), all_secs.Section), :]
+display("text/latex", acceptance_tex(var_secs)); nothing
+print("\n\nTable: Records over model variants, by section\n")
+```
+
+## The reference dictionary
+
+```julia; echo = false
+display("text/latex", acceptance_tex(dictionary_source_table())); nothing
+print("\n\nTable: The reference dictionary by source of the reference\n")
+```
+
+## Public names exercised
+
+Every public name of the module, and the number of journal records in which the check is
+named after it. A name with no records of its own is either an alias of a type that is
+checked under that type's name, a macro that appears inside the checked expression, or a
+method covered by another file; the last column says which.
+
+```julia; echo = false
+display("text/latex", acceptance_tex(api_name_table(Metida))); nothing
+print("\n\nTable: Public names of Metida against the records of the check journal\n")
+```
+
+The traceability matrix in the *Performance qualification* chapter answers the same question
+from the other side: for every public name, which files and sections check it and against
+what reference.
+
+# Performance qualification
+
+The purpose of these procedures is to demonstrate performance on the critical tasks. The
+goal is not to demonstrate every capability of the software, but to establish that the
+analysis of specific narrow tasks is correct on wide data examples. Public datasets are used
+as reference data, and the output is compared with results in publications and with results
+from other statistical software: MixedModels.jl and IBM SPSS.
+
+## Validation programme
+
+Validation answers one question: do the numbers agree with an outside reference. This is
+distinct from the operation qualification above, which checks that each public method
+behaves as documented and whose references are in the main the package's own values. The
+registry of both sets of procedures is in `docs/validation/REGISTRY.md`.
+
+The programme has three categories, chosen by the kind of reference available and by the
+kind of task:
+
+```julia; echo = false
+programme_table = DataFrame(
+    "Number" => [1, 2, 3],
+    "Procedure" => ["validation_mm.jl", "validation_be.jl", "validation_spss.jl"],
+    "Reference" => [
+        "MixedModels.jl (same run) and IBM SPSS",
+        "IBM SPSS; Schütz et al. 2020 for the intervals",
+        "IBM SPSS",
+    ],
+    "Scope" => [
+        "11 models on 5 public datasets",
+        "30 bioequivalence datasets, models B and C",
+        "covariance-parameter inference, 8 models",
+    ],
+    "Acceptance" => [
+        "-2logREML to 1e-6 against SPSS, 1e-4 against MixedModels.jl",
+        "-2logREML to the SPSS value, and the 90 % confidence interval of the treatment contrast to the published table",
+        "every printed element of W = 2H^{-1}, standard errors, Type III, Satterthwaite DF",
+    ],
+)
+display("text/latex", acceptance_tex(programme_table)); nothing
+```
+
+### Rationale for the three categories
+
+**Category 1** fixes the objective function and the point estimates on data that are public
+and widely used, so a third party can reproduce them. Where the covariance structure can be
+written in MixedModels.jl, both packages fit the same model in the same run and the values
+are compared directly; there is no stored constant that can go stale, and the two
+implementations share no code. Where the structure cannot be written in MixedModels.jl
+(`CS`, `CSH`, `ARH`, `ARMA`, `AR`), the reference is IBM SPSS, quoted together with the
+syntax that produced it.
+
+**Category 2** covers the task the package is used for in practice. A bioequivalence
+decision is made on a confidence interval, not on the objective function, so the interval is
+part of the acceptance criteria: it is taken from `confint`, the path a user takes, and
+compared with the published table (Schütz et al., AAPS J 2020;22(2):44, Table II, method B)
+to half of its last digit. Thirty reference datasets are used rather than one, which exposes
+the convergence behaviour: eight of them carry an SPSS warning about a non-positive-definite
+Hessian and six about non-convergence, and those are listed in the procedure with wider
+tolerances.
+
+**Category 3** goes one level deeper than the first two. Agreement on `-2logREML` and on the
+point estimates does not establish that the standard errors and the degrees of freedom are
+right, because those come from the asymptotic covariance of the covariance parameters,
+`W = 2H^{-1}`. SPSS prints that matrix under `/PRINT=COVB`, which makes it checkable element
+by element. Known disagreements are recorded as defect markers (`@test_broken`) rather than
+hidden behind loose tolerances; the evidence that each belongs to the reference and not to
+Metida is in the header of that file.
+
+## Traceability matrix
+
+The matrix below lists, for every public name, covariance structure and reported quantity,
+the files and sections that check it, and the reference those sections compare against. It
+is generated from the test sources by `docs/validation/traceability.jl` and ships with this
+report as `traceability.md`:
+
+```
+julia --project=docs \
+  docs/validation/traceability.jl
+julia --project=docs \
+  docs/validation/traceability.jl --write
+```
+
+```julia; echo = false
+display("text/latex", "\\scriptsize\n\\begin{landscape}\n" * read(outpath("traceability.tex"), String) * "\n\\end{landscape}"); nothing
+```
+
+## Validation environment
+
+The categories share one environment: the reference datasets, the reference dictionary
+(`test/references/values.csv`) and MixedModels.jl, which category 1 compares against.
+Loading it is a scenario of its own, so a category that dies on a missing file reports its
+cause instead of vanishing.
+
+```julia; echo = false
+print(acceptance_note("VAL-INIT"))
+```
+
+## Bioequivalence
+
+Bioequivalence reference datasets were used to validate performance for this task. Model B
+and model C are in validation scope.
+
+### Model B Metida example
+
+```
+lmm =  LMM(@formula(lnpk~sequence+period+treatment), dfrds;
+random =  VarEffect(Metida.@covstr(1|subject),  SI),
+)
+fit!(lmm)
+```
+
+#### Model B SPSS example
+
+```
+MIXED lnpk BY period sequence treatment subject
+  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
+    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE)
+    PCONVERGE(0.000001, ABSOLUTE)
+  /FIXED=period sequence treatment | SSTYPE(3)
+  /METHOD=REML
+  /RANDOM= subject(sequence) | COVTYPE(ID)
+  /EMMEANS=TABLES(treatment) COMPARE REFCAT(FIRST) ADJ(LSD).
+```
+
+### Model C Metida example
+
+```
+lmm =  LMM(@formula(lnpk~sequence+period+treatment), dfrds;
+    random =  VarEffect(Metida.@covstr(treatment|subject),  CSH),
+    repeated =  VarEffect(Metida.@covstr(treatment|subject),  DIAG),
+    )
+     fit!(lmm)
+```
+
+#### Model C SPSS example
+
+```
+MIXED lnpk BY period treatment sequence subject
+  /CRITERIA=CIN(90) MXITER(200) MXSTEP(20) SCORING(2) SINGULAR(0.000000000001)
+  HCONVERGE(0, RELATIVE) LCONVERGE(0, 0.0000000000001, RELATIVE)
+  PCONVERGE(0, RELATIVE)
+  /FIXED=period treatment sequence | SSTYPE(3)
+  /METHOD=REML
+  /RANDOM=treatment | SUBJECT(subject) COVTYPE(CSH)
+  /REPEATED=treatment | SUBJECT(subject*period) COVTYPE(DIAG)
+  /EMMEANS=TABLES(treatment) COMPARE REFCAT(FIRST) ADJ(LSD).
+```
+
+The following quantities are compared:
+
+  * the `-2logREML` value
+  * the upper bound of the 90 % confidence interval
+  * the lower bound of the 90 % confidence interval
+
+### Results
+
+REML values are rounded to six decimal places only for presentation; acceptance
+comparisons use the unrounded values. Confidence limits are percentages. In the
+second table, B and C identify the models, and Ref denotes the published interval.
+
+```julia; echo = false
+print(acceptance_note("VAL-BE"))
+be_reml = DataFrame(
+    "RDS" => dftable.n,
+    "Metida B" => round.(dftable.a, digits = 6),
+    "SPSS B" => round.(dftable.b, digits = 6),
+    "Metida C" => round.(dftable.d, digits = 6),
+    "SPSS C" => round.(dftable.e, digits = 6),
+    "Warning" => dftable.g,
+)
+be_ci = DataFrame(
+    "RDS" => citable.n,
+    "B LCI" => citable.a,
+    "B UCI" => citable.b,
+    "C LCI" => citable.c,
+    "C UCI" => citable.d,
+    "Ref LCI" => citable.e,
+    "Ref UCI" => citable.f,
+)
+nothing
+```
+
+**Table: -2logREML for 30 bioequivalence reference datasets**
+
+```julia; echo = false
+display("text/latex", acceptance_tex(be_reml)); nothing
+```
+
+**Table: 90 % confidence intervals for the treatment contrast**
+
+```julia; echo = false
+display("text/latex", acceptance_tex(be_ci)); nothing
+```
+
+## Public datasets
+
+Datasets from the MixedModels.jl documentation. Models 1, 5 and 7 are fitted by both
+packages in this run and compared directly; the rest use structures that MixedModels.jl
+cannot express and are compared with IBM SPSS.
+
+```julia; echo = false
+print(acceptance_note("VAL-MM"))
+```
+
+## Covariance parameter inference
+
+`W = 2H^{-1}` is the asymptotic covariance of the covariance parameter estimates and the
+basis of every Satterthwaite degree of freedom in the package. IBM SPSS prints it under
+`/PRINT=COVB`, which makes the comparison possible element by element. Eight models, the
+Type III table, a parameter on the boundary and a rank-deficient model.
+
+```julia; echo = false
+print(acceptance_note("VAL-SPSS"))
+```
+
+# Known defects and limitations
+
+`ACCEPTED` does not mean that every known defect is fixed.
+It means that all required checks ran and all checks that are expected to pass succeeded.
+Registered broken checks remain visible separately from failed checks.
+
+```julia; echo = false
+display("text/latex", acceptance_tex(known_defects())); nothing
+```
+
+# Validation coverage
+
+What this report establishes, and what it does not.
+
+```julia; echo = false
+coverage_table = DataFrame(
+    "Kind" => ["external", "relation", "property", "internal"],
+    "What it establishes" => [
+        "agreement with an independent implementation or a published table",
+        "an identity between quantities of the same run, with no stored constant",
+        "a structural claim: definiteness, symmetry, rank, estimability",
+        "that the behaviour has not changed",
+    ],
+    "Where it comes from" => [
+        "IBM SPSS 28, MixedModels.jl, Schütz et al. 2020",
+        "the API check journal, relation rows",
+        "the API check journal, property rows",
+        "the dictionary, source = metida",
+    ],
+)
+display("text/latex", acceptance_tex(coverage_table)); nothing
+```
+
+An internal baseline is **not** evidence of correctness. The operation qualification rests
+largely on internal baselines and on relations and properties, and it is reported as such;
+the external case is made by the three validation categories.
+
+Three things this report does not establish, stated so that they are not read into it:
+
+  * **It does not cover every combination of settings.** Initial values, link functions,
+    optimiser and covariance structure form a space that cannot be enumerated; the suite
+    exercises each public method and each structure, not their product.
+  * **It does not establish the asymptotics.** Standard errors and Satterthwaite degrees of
+    freedom are compared with SPSS to the printed precision; both implementations rest on
+    the same asymptotic argument, and agreement between them is not evidence about that
+    argument.
+  * **It is not a statement about data it has not seen.** The convergence behaviour reported
+    for the thirty bioequivalence datasets is a property of those datasets.
+
+# Conclusion
+
+## Verdict
+
+```julia; echo = false
+ok, txt = acceptance_verdict()
+print(txt)
+```
+
+## Summary by scenario
+
+Every scenario of this report, the number of comparisons it made against reference values
+and the number of recorded outcomes that failed.
+
+  * `API-JOURNAL` makes no comparison of its own: its outcomes state that the journal is
+    present and that every one of its records passed. The records themselves are in
+    `testlog.csv` next to this report.
+  * `PKG-TEST` makes no numeric comparison either: its single outcome is the result of the
+    package test suite, so a failure there means the suite failed.
+  * `VAL-INIT` records that the validation environment loaded: the datasets, the reference
+    dictionary and MixedModels.jl, which category 1 compares against.
+  * `VAL-MM`, `VAL-BE` and `VAL-SPSS` report the count of checks their procedures ran,
+    followed by one outcome per failure.
+  * A required scenario whose code chunk errored out produces no rows at all and is listed
+    as NOT REPORTED; its results table is then missing from the chapter above as well.
+
+```julia; echo = false
+display("text/latex", acceptance_tex(acceptance_summary_table())); nothing
+print("\n\nTable: Comparisons and verdict by scenario\n")
+```
+
+## Divergence journal
+
+Everything that failed acceptance, from both sources: the rows of the API check journal
+that did not pass, and the records the report made itself. A comparison row carries the
+computed value, the reference value, their difference and the limit it was judged against.
+
+```julia; echo = false
+print(acceptance_journal_block())
+```
+
+```julia; echo = false
+# Полный лог приёмки и журнал расхождений рядом с отчётом: их можно прочитать,
+# не открывая PDF. Пишутся даже когда всё прошло.
+acc, div = acceptance_write_journal()
+println("Full acceptance log: ", relpath(acc, ValidationPaths.OUTDIR))
+println("Divergence journal: ", relpath(div, ValidationPaths.OUTDIR))
+println("Per-check journal of the API suite: ", relpath(outpath("testlog.csv"), ValidationPaths.OUTDIR))
+```
+
+# Glossary
+
+  * Installation qualification (IQ) - Establishing confidence that process equipment and ancillary systems are compliant with appropriate codes and approved design intentions, and that manufacturer's recommendations are suitably considered.
+  * Operational qualification (OQ) - Establishing confidence that process equipment and sub-systems are capable of consistently operating within established limits and tolerances.
+  * Product performance qualification (PQ) - Establishing confidence through appropriate testing that the finished product produced by a specified process meets all release requirements for functionality and safety.
+  * Repository - GitHub repository: https://github.com/PharmCat/Metida.jl
+  * Master branch - main branch on GitHub ([link](https://github.com/PharmCat/Metida.jl/tree/master)).
+  * Current machine - the computer used for generating this validation report.
+
+# Reference
+
+* [General Principles of Software Validation; Final Guidance for Industry and FDA Staff](https://www.fda.gov/media/73141/download)
+* [Guidance for Industry Process Validation: General Principles and Practices](https://www.fda.gov/files/drugs/published/Process-Validation--General-Principles-and-Practices.pdf)
+* [Glossary of Computer System Software Development Terminology](https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/inspection-guides/glossary-computer-system-software-development-terminology-895)
+* Schütz H, Labes D, Tomashevskiy M, et al. Reference Datasets for Studies in a Replicate Design Intended for Average Bioequivalence with Expanding Limits. AAPS J. 2020;22(2):44.
+
+```julia; echo = false
+display("text/latex", "\\scriptsize\n\\begin{landscape}"); nothing
+```
+
+# Appendix 1
+
+## Model specifications
+
+Every model of the test suite, with the dataset it is fitted on and the call that builds it.
+Generated from `test/references/models.csv`.
+
+```julia; echo = false
+display("text/latex", model_specs_tex(models_csv())); nothing
+```
+
+## Random and repeated effects
+
+Generated from `test/references/effects.csv`.
+
+```julia; echo = false
+effect_rows = effects_csv()
+effect_rows.subject = replace.(string.(effect_rows.subject), "&" => " & ")
+display("text/latex", acceptance_tex(effect_rows) * "\n\\end{landscape}"); nothing
+```

@@ -8,10 +8,13 @@ test/hdp.csv
 examples/
 docs/build/
 docs/img/
+docs/validation/output
+docs/validation/spss
 etc/
-validation/
+./validation
 Manifest*.toml
 local_env.jl
 
-docs/src/traceability.md
-docs/validation/output
+#docs/src/traceability.md
+#docs/validation/
+

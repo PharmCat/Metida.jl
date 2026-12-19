@@ -1,20 +1,61 @@
 ################################################################################
-#                      ПРИЕМКА ВАЛИДАЦИОННОГО ОТЧЕТА
+#                      ПРИЁМКА ВАЛИДАЦИОННОГО ОТЧЁТА
+#
+# Файл загружается первым и отдельным чанком. Он определяет запись сравнений и
+# вердикт, и должен попасть в область видимости даже если пакет, нужный только
+# для отображения таблиц, отсутствует в активном окружении: Weave прерывает
+# чанк на первом упавшем выражении и переходит к следующему, поэтому отсутствие
+# такого пакета стоит отчёту таблиц, а не записи о том, что он сравнил.
+#
+# Чем это отличается от приёмки MetidaNCA. Там каждое сравнение делает и
+# записывает сам отчёт. Здесь большая часть сравнений записана до него: каждая
+# проверка test.jl пишет строку в журнал testlog.csv — секция,
+# функция, ключ словаря, ожидаемое, полученное, разность, допуск, источник
+# эталона, род утверждения, статус. Прогон кладёт свежую копию в OUTDIR, и
+# отчёт этот журнал оттуда ЧИТАЕТ, а записывает сам
+# только то, чего в журнале нет: результат прогона пакета и три категории
+# валидации, каждая со своим числом проверок.
+#
+# Поэтому вердикт складывается из трёх источников, и ни один не подменяет
+# другой:
+#
+#   1. журнал проверок API текущего прогона, каждая со своим статусом;
+#   2. собственные записи отчёта — прогон пакета и категории валидации;
+#   3. перечень обязательных разделов: раздел, чей чанк упал, не пишет ничего,
+#      и без этой проверки пропал бы молча.
 ################################################################################
 
 using CSV, DataFrames, Test, Printf
 
-const ACC_TESTDIR = @__DIR__
-const ACC_REFDIR  = joinpath(ACC_TESTDIR, "references")
-const ACC_DOCSSRC = joinpath(ACC_TESTDIR, "..", "docs", "src")
+# Пути — единый модуль ValidationPaths: словарь эталонов живёт в REFDIR, журнал
+# проверок и TSV-приёмки отчёт кладёт в OUTDIR. Модуль подключается с защитой от
+# повторного include: Weave и внешняя проверка вердикта грузят этот файл в один
+# модуль, и повторная загрузка сделала бы видимой старую копию констант.
+if !isdefined(@__MODULE__, :ValidationPaths)
+    include(joinpath(@__DIR__, "paths.jl"))
+end
+using .ValidationPaths
+
+const ACC_REFDIR = ValidationPaths.REFDIR
 
 # Критерий одного сравнения:
 #
 #     |x − x_ref| ≤ rtol · |x_ref| + atol
 #
+# Допуск НЕ один на весь отчёт, и это не упущение. У каждой величины он свой и
+# приходит оттуда же, откуда эталон: в словаре допуск лежит в колонках `atol` и
+# `rtol` рядом со значением, у категорий валидации он объявлен в их заголовках
+# (1e-6 к значению SPSS для -2logREML, 1e-4 к MixedModels.jl, половина
+# последнего знака к опубликованной таблице). Единый допуск на всё либо
+# завысил бы требование там, где эталон напечатан с шестью знаками, либо
+# занизил бы там, где сравнение идёт с замкнутой формой. Значения ниже
+# применяются только когда сценарий не назвал своего.
 const ACCEPT_RTOL = 0.0
 const ACCEPT_ATOL = 1.0E-6
 
+# Разделы, которые обязаны отчитаться. Раздел, чей чанк упал, не оставляет ни
+# одной записи, и его таблица просто исчезает из документа — без этого перечня
+# исчезновение ничем себя не выдаёт.
 const ACC_REQUIRED = ["API-JOURNAL", "PKG-TEST", "VAL-INIT", "VAL-MM", "VAL-BE",
                       "VAL-SPSS", "CONCLUSION"]
 
@@ -62,7 +103,8 @@ end
 """
     acceptance_mark(scenario, ok, what)
 
-Записать исход, который не является сравнением с числом
+Записать исход, который не является сравнением с числом: результат прогона,
+выполнение свойства, факт того, что раздел отчитался.
 """
 function acceptance_mark(scenario, ok::Bool, what; evidence = "outcome")
     push!(ACCEPTANCE, AccRow(string(scenario), "outcome", "", "", NaN, NaN, NaN,
@@ -75,24 +117,30 @@ acc_rows(scenario) = filter(r -> r.scenario == string(scenario), ACCEPTANCE)
 """
     acceptance_note(scenario)
 
-Строка под таблицу раздела
+Строка под таблицу раздела: сколько сравнений сделано и сколько не прошло.
 """
 function acceptance_note(scenario)
     rs = acc_rows(scenario)
-    isempty(rs) && return "**Scenario $(scenario) did not report.**"
+    isempty(rs) && return "Scenario $(scenario) did not report."
     cmp  = count(r -> r.kind == "comparison", rs)
     bad  = count(r -> r.status == "FAIL", rs)
     out  = filter(r -> r.kind == "outcome", rs)
     s = "Comparisons: $(cmp). Recorded outcomes: $(length(out)). Failed: $(bad)."
     for r in out
-        s *= "\n\n  * " * (r.status == "PASS" ? "" : "**FAILED** - ") * r.what
+        s *= "\n\n" * r.status * ": " * r.what
     end
     s
 end
 
 ################################################################################
-#                      тестсет
+#                      тестсет, который считает, а не падает
 ################################################################################
+# Категории валидации уже утверждают всё сами, своими `@test`. Отчёту нужны не
+# новые сравнения, а исход: сколько проверок прошло и какие нет. Обычный
+# тестсет на первом же падении бросает исключение, Weave проглатывает его, и
+# раздел исчезает. Этот тип считает и записывает исход, а вложенные в него
+# штатные тестсеты отдают свои результаты наверх, как они это и делают, когда
+# у них есть родитель.
 
 mutable struct AccTestSet <: Test.AbstractTestSet
     description::String
@@ -105,7 +153,12 @@ mutable struct AccTestSet <: Test.AbstractTestSet
     failures::Vector{String}
 end
 
-# `@testset` 
+# `@testset` без явного типа наследует тип объемлющего тестсета, поэтому каждый
+# вложенный тестсет включаемого файла приходит сюда тоже. Своей строки в сводке
+# он не получает: иначе сводка из перечня разделов отчёта превратилась бы в
+# перечень внутренних тестсетов. Он берёт имя раздела у родителя и отдаёт ему
+# свои счётчики. Родитель на момент вызова конструктора уже в стеке — макрос
+# сначала создаёт тестсет, потом кладёт его.
 function AccTestSet(desc::AbstractString; scenario = nothing)
     if isnothing(scenario)
         p = Test.get_testset_depth() > 0 ? Test.get_testset() : nothing
@@ -126,7 +179,9 @@ Test.record(ts::AccTestSet, t::Test.Fail)   =
 Test.record(ts::AccTestSet, t::Test.Error)  =
     (ts.err  += 1; length(ts.failures) < 50 && push!(ts.failures, _accbrief(t)); t)
 
-# 
+# Вложенный тестсет приходит сюда целиком, когда заканчивается. Свой тип несёт
+# готовые счётчики; штатный приходится разбирать рекурсивно, потому что
+# вложение произвольной глубины.
 function Test.record(ts::AccTestSet, child::AccTestSet)
     ts.pass += child.pass; ts.fail += child.fail
     ts.err  += child.err;  ts.broken += child.broken
@@ -152,7 +207,8 @@ function _accwalk!(ts::AccTestSet, child::Test.AbstractTestSet)
         elseif isa(r, Test.AbstractTestSet); _accwalk!(ts, r)
         end
     end
-    # 
+    # Штатный тестсет держит прошедшие проверки счётчиком, а не списком, когда
+    # их много: без этого `pass` вышел бы нулевым на всей категории.
     isa(child, Test.DefaultTestSet) && hasproperty(child, :n_passed) &&
         (ts.pass += child.n_passed)
     ts
@@ -174,7 +230,8 @@ end
 """
     acceptance_run(scenario, description) do ... end
 
-Выполнить блок под счетным тестсетом.
+Выполнить блок под счётным тестсетом. Исключение, вылетевшее из блока, тоже
+записывается исходом: прерванный прогон — это не отсутствие результата.
 """
 function acceptance_run(f, scenario, description)
     try
@@ -182,7 +239,7 @@ function acceptance_run(f, scenario, description)
             f()
         end
     catch err
-        acceptance_mark(scenario, false, "$description: run aborted - " *
+        acceptance_mark(scenario, false, "$description: run aborted — " *
             first(split(sprint(showerror, err), "\n")))
     end
     nothing
@@ -202,9 +259,18 @@ end
 """
     journal()
 
-Журнал проверок `test.jl`: по строке на проверку.
+Журнал проверок `test.jl`: по строке на проверку. Отчёт читает свежую копию из
+OUTDIR — её прогон пакета кладёт рядом с артефактами отчёта.
 """
-journal() = _acc_csv(joinpath(ACC_REFDIR, "testlog.csv"))
+journal() = _acc_csv(outpath("testlog.csv"))
+
+"""
+    acceptance_reset!()
+
+Очистить записи приёмки и кэш CSV. Нужна внешней проверке вердикта: она грузит
+этот файл после прогона отчёта и должна начинать с чистого журнала ACCEPTANCE.
+"""
+acceptance_reset!() = (empty!(ACCEPTANCE); empty!(_ACC_CACHE); nothing)
 
 """
     dictionary()
@@ -218,9 +284,11 @@ effects_csv() = _acc_csv(joinpath(ACC_REFDIR, "effects.csv"))
 
 _s(x) = ismissing(x) ? "" : string(x)
 
-# 
+# Род утверждения: что именно проверка устанавливает. Собственные значения пакета
+# и внешние эталоны стоят в журнале рядом, и без этой таблицы отчёт выглядел бы
+# так, будто все проверки имеют одинаковое доказательное значение.
 const ACC_ORIGIN = [
- ("свое",      "metida",   "A dictionary reference that is the package's own value, carried forward. Establishes that the behaviour has not changed and **nothing more**."),
+ ("своё",      "metida",   "A dictionary reference that is the package's own value, carried forward. Establishes that the behaviour has not changed and **nothing more**."),
  ("внешнее",   "spss",     "A dictionary reference taken from IBM SPSS Statistics 28: agreement with an independent implementation."),
  ("вычислено", "relation", "A relation between two quantities computed in the same run: `aic = -2logml + 2p`, the ordering of two intervals, two routes to one number. No stored constant, so nothing can go stale."),
  ("свойство",  "property", "A claim with nothing to compare against: `isposdef`, symmetry, rank, a row count, a flag for non-estimability."),
@@ -232,7 +300,7 @@ const ACC_ORIGIN = [
 """
     journal_origin_table()
 
-Журнал по роду утверждения
+Журнал по роду утверждения: сколько записей и что каждый род устанавливает.
 """
 function journal_origin_table()
     j = journal()
@@ -247,7 +315,10 @@ function journal_origin_table()
     df
 end
 
-# 
+# Заголовки разделов API в журнале русские: так они стоят в test.jl. Отчёт —
+# документ англоязычный, поэтому для печати берётся карта. Карта только
+# отображающая: номер и смысл раздела те же, сверять её с журналом не нужно,
+# а раздела, которого в ней нет, печатается как есть.
 const ACC_SECTION_EN = Dict(
  "Publick API basic tests / 1. Конструирование модели"                  => "1. Model construction",
  "Publick API basic tests / 2. Подгонка: значения REML и ML"             => "2. Fitting: REML and ML values",
@@ -317,7 +388,8 @@ end
     api_name_table(mod)
 
 Публичные имена модуля и число записей журнала, в которых проверка названа по
-этому имени. 
+этому имени. Имя, у которого записей нет, в колонке «Где ещё» получает
+пояснение, если его проверяет другой файл.
 """
 function api_name_table(mod)
     j     = journal()
@@ -336,7 +408,7 @@ function api_name_table(mod)
         n == string(nameof(mod)) && continue
         c = count(==(n), funcs)
         push!(df, (n, c, c > 0 ? "" :
-                   get(elsewhere, n, occursin(n, blob) ? "in check expressions" : "-")))
+                   get(elsewhere, n, occursin(n, blob) ? "in check expressions" : "—")))
     end
     df
 end
@@ -378,7 +450,8 @@ end
 """
     acceptance_summary_table()
 
-Разделы отчета, число сравнений и число непрошедших исходов. 
+Разделы отчёта, число сравнений и число непрошедших исходов. Обязательный
+раздел без записей показан как НЕ ОТЧИТАЛСЯ.
 """
 function acceptance_summary_table()
     df = DataFrame("Scenario" => String[], "Comparisons" => Any[], "Outcomes" => Any[],
@@ -388,7 +461,7 @@ function acceptance_summary_table()
     for s in vcat(seen, [x for x in ACC_REQUIRED if !(x in seen)])
         rs = acc_rows(s)
         if isempty(rs)
-            push!(df, (s, "-", "-", "-", "NOT REPORTED")); continue
+            push!(df, (s, "—", "—", "—", "NOT REPORTED")); continue
         end
         bad = count(r -> r.status == "FAIL", rs)
         push!(df, (s, count(r -> r.kind == "comparison", rs),
@@ -398,7 +471,8 @@ function acceptance_summary_table()
     df
 end
 
-# Непрошедшие строки журнала проверок
+# Непрошедшие строки журнала проверок: журнал пишется и тогда, когда всё
+# прошло, поэтому пустой список — это утверждение, а не отсутствие данных.
 function journal_failures()
     j = journal()
     idx = findall(i -> _s(j.status[i]) != "pass", 1:nrow(j))
@@ -414,26 +488,28 @@ end
 """
     acceptance_journal_block()
 
+Всё, что не прошло приёмку: строки журнала проверок и собственные записи
+отчёта. Пустой блок означает, что не прошло ничего.
 """
 function acceptance_journal_block()
     jf  = journal_failures()
     bad = filter(r -> r.status == "FAIL", ACCEPTANCE)
     miss = [s for s in ACC_REQUIRED if isempty(acc_rows(s))]
     s = ""
-    s *= "**The API check journal.** " * (nrow(jf) == 0 ?
+    s *= "The API check journal. " * (nrow(jf) == 0 ?
          "None of its $(nrow(journal())) records failed." :
          "$(nrow(jf)) of $(nrow(journal())) records failed:") * "\n\n"
     nrow(jf) > 0 && (s *= acceptance_md(jf) * "\n\n")
-    s *= "**The report's own records.** " * (isempty(bad) ?
+    s *= "The report's own records. " * (isempty(bad) ?
          "None of its $(length(ACCEPTANCE)) records failed." :
          "$(length(bad)) of $(length(ACCEPTANCE)) records failed:") * "\n\n"
     for r in bad
-        s *= "  * `" * r.scenario * "` - " * (r.kind == "outcome" ? r.what :
+        s *= r.scenario * " — " * (r.kind == "outcome" ? r.what :
              @sprintf("%s (%s): %.10g against %.10g, difference %.3g, limit %.3g",
                       r.quantity, r.variant, r.value, r.reference, r.difference, r.limit)) * "\n"
     end
     isempty(bad) || (s *= "\n")
-    s *= "**Required scenarios.** " * (isempty(miss) ?
+    s *= "Required scenarios. " * (isempty(miss) ?
          "All $(length(ACC_REQUIRED)) reported." :
          "Did not report: " * join(miss, ", ") * ".")
     s
@@ -444,6 +520,9 @@ end
 
 Напечатать DataFrame таблицей markdown.
 
+Своя печать, а не `Latexify.mdtable`: та оборачивает каждую ячейку в `\$…\$`,
+и колонка с пояснением уходит в математический режим. Заодно таблицы доходят
+до документа, даже если отображающий пакет не загрузился.
 """
 function acceptance_md(df::DataFrame)
     cols = names(df)
@@ -454,11 +533,105 @@ function acceptance_md(df::DataFrame)
     s
 end
 
+function acceptance_texescape(value)
+    text = string(value)
+    escaped = string(mapfoldl(
+        char -> get(Dict(
+            '\\' => "\\textbackslash{}", '{' => "\\{", '}' => "\\}",
+            '_' => "\\_", '&' => "\\&", '%' => "\\%", Char(36) => "\u0024",
+            '#' => "\\#", '^' => "\\^{}", '~' => "\\~{}", '|' => "\\textbar{}",
+        ), char, string(char)),
+        *,
+        string(value),
+        init = "",
+    ))
+    if occursin(r"^[A-Za-z][A-Za-z0-9]*(?:\\?_[A-Za-z0-9]+)+$", text) ||
+            occursin(r"^[A-Z][A-Za-z]{15,}$", text)
+        return "\\seqsplit{" * escaped * "}"
+    end
+    return escaped
+end
+
+function acceptance_tex(df::DataFrame)
+    weights = map(names(df)) do name
+        lowered = lowercase(name)
+        if any(token -> occursin(token, lowered), ["formula", "description", "what", "expr", "call"])
+            return 2.4
+        elseif any(token -> occursin(token, lowered), ["section", "check", "name", "model", "structure", "source"])
+            return 1.4
+        end
+        return 0.75
+    end
+    widths = 15.5 .* weights ./ sum(weights)
+    io = IOBuffer()
+    println(io, "\\footnotesize\\sloppy\\setlength{\\tabcolsep}{2pt}")
+    println(io, "\\begin{longtable}{", join(["p{$(round(width, digits = 2))cm}" for width in widths], ""), "}")
+    header = join(["\\textbf{$(acceptance_texescape(name))}" for name in names(df)], " & ")
+    println(io, header, " \\\\")
+    println(io, "\\endfirsthead")
+    println(io, header, " \\\\")
+    println(io, "\\endhead")
+    for row in eachrow(df)
+        println(io, join([acceptance_texescape(row[name]) for name in names(df)], " & "), " \\\\")
+    end
+    println(io, "\\end{longtable}")
+    return String(take!(io))
+end
+
+function model_specs_tex(df::DataFrame)
+    io = IOBuffer()
+    for row in eachrow(df)
+        id = acceptance_texescape(row.model_id)
+        println(io, "\\subsection*{", id, "}")
+        println(io, "\\sloppy\\setlength{\\tabcolsep}{2pt}")
+        println(io, "\\begin{longtable}{p{1.8cm}p{22.4cm}}")
+        println(io, "\\textbf{Field} & \\textbf{Value} \\\\")
+        println(io, "\\endfirsthead")
+        println(io, "\\textbf{Field} & \\textbf{Value} \\\\")
+        println(io, "\\endhead")
+        for name in names(df)
+            println(io, acceptance_texescape(name), " & ", acceptance_texescape(row[name]), " \\\\")
+        end
+        println(io, "\\end{longtable}")
+    end
+    return String(take!(io))
+end
+
+function known_defects()
+    return DataFrame(
+        "Defect" => [
+            "coeftable and confint have different defaults",
+            "TOEPH off-diagonal covariance of covariance parameters",
+            "Satterthwaite DF at the rho = 1 boundary",
+            "Kenward–Roger F statistics differ from SPSS for s10_linc",
+            "Kenward–Roger does not reproduce the SPSS boundary DF of 14",
+        ],
+        "Source" => [
+            "test/regressions.jl",
+            "docs/validation/validation_spss.jl §3",
+            "docs/validation/validation_spss.jl §5",
+            "docs/validation/validation_spss.jl §7",
+            "docs/validation/validation_spss.jl §7",
+        ],
+        "Reported as" => [
+            "compatibility decision / 0.18.0", "expected mismatch (verified)", "test_broken",
+            "expected mismatch (mmrm identity verified)", "test_broken",
+        ],
+        "Impact" => [
+            "Optional ddf = :satter is available; the z default remains until 0.18.0",
+            "Expected mismatch: full ForwardDiff verifies W; SPSS disagreement is documented, not a Metida failure",
+            "Expected boundary DF remains broken",
+            "D2Phi identity holds within 5e-14 after reference conversion; SPSS adjusted covariance differs and is recorded as an expected mismatch",
+            "Non-convergence is a property of the model and data; boundary DF = 14 is not used to calibrate the algorithm",
+        ],
+    )
+end
+
 """
     acceptance_verdict()
 
-`(ok, текст)`. Отрицательный вердикт дается, если не прошла строка журнала,
-не прошла запись отчета или обязательный раздел не отчитался.
+`(ok, текст)`. Отрицательный вердикт даётся, если не прошла строка журнала,
+не прошла запись отчёта или обязательный раздел не отчитался.
 """
 function acceptance_verdict()
     jbad = nrow(journal_failures())
@@ -467,10 +640,10 @@ function acceptance_verdict()
     miss = [s for s in ACC_REQUIRED if isempty(acc_rows(s))]
     ok   = jbad == 0 && abad == 0 && isempty(miss) && jn > 0
     txt  = ok ?
-      "**VERDICT: ACCEPTED.** API check journal: $(jn) records, 0 failed. " *
+      "VERDICT: ACCEPTED. API check journal: $(jn) records, 0 failed. " *
       "The report's own records: $(length(ACCEPTANCE)), 0 failed. " *
       "Required scenarios: $(length(ACC_REQUIRED)), all reported." :
-      "**VERDICT: NOT ACCEPTED.** API check journal: $(jn) records, $(jbad) " *
+      "VERDICT: NOT ACCEPTED. API check journal: $(jn) records, $(jbad) " *
       "failed. The report's own records: $(length(ACCEPTANCE)), $(abad) failed. " *
       "Scenarios that did not report: " *
       (isempty(miss) ? "none" : join(miss, ", ")) * ". Every item is listed below."
@@ -481,9 +654,12 @@ acceptance_conclusion_text() = last(acceptance_verdict())
 
 """
     acceptance_write_journal()
+
+Положить рядом с отчётом полный лог приёмки и журнал расхождений, чтобы их
+можно было прочитать, не открывая PDF.
 """
 function acceptance_write_journal()
-    isdir(ACC_DOCSSRC) || mkpath(ACC_DOCSSRC)
+    isdir(OUTDIR) || mkpath(OUTDIR)
     full = DataFrame(scenario = [r.scenario for r in ACCEPTANCE],
                      kind = [r.kind for r in ACCEPTANCE],
                      quantity = [r.quantity for r in ACCEPTANCE],
@@ -496,7 +672,7 @@ function acceptance_write_journal()
                      evidence = [r.evidence for r in ACCEPTANCE],
                      what = [r.what for r in ACCEPTANCE],
                      status = [r.status for r in ACCEPTANCE])
-    CSV.write(joinpath(ACC_DOCSSRC, "validation_acceptance.tsv"), full; delim = '\t')
+    CSV.write(outpath("validation_acceptance.tsv"), full; delim = '\t')
     div = vcat(journal_failures(),
                DataFrame("Section" => [r.scenario for r in ACCEPTANCE if r.status == "FAIL"],
                          "Check" => [r.kind == "outcome" ? r.what : r.quantity
@@ -509,21 +685,24 @@ function acceptance_write_journal()
                          "Tolerance" => [r.kind == "outcome" ? "" : string(r.limit)
                                          for r in ACCEPTANCE if r.status == "FAIL"],
                          "Source" => ["the report" for r in ACCEPTANCE if r.status == "FAIL"]))
-    CSV.write(joinpath(ACC_DOCSSRC, "validation_divergences.tsv"), div; delim = '\t')
-    (joinpath(ACC_DOCSSRC, "validation_acceptance.tsv"),
-     joinpath(ACC_DOCSSRC, "validation_divergences.tsv"))
+    CSV.write(outpath("validation_divergences.tsv"), div; delim = '\t')
+    (outpath("validation_acceptance.tsv"),
+     outpath("validation_divergences.tsv"))
 end
 
 """
     acceptance_verdict_from_files(; acc, div, log)
 
+Тот же вердикт, но по файлам, которые написал отчёт. Weave собирает документ в
+своей песочнице, и её состояние до вызывающего процесса не доходит — а вердикт
+должен проверяться снаружи, потому что внутри чанка исключение проглатывается.
 """
 function acceptance_verdict_from_files(;
-        acc = joinpath(ACC_DOCSSRC, "validation_acceptance.tsv"),
-        log = joinpath(ACC_REFDIR,  "testlog.csv"))
-    isfile(acc) || return (false, "**VERDICT: NOT ACCEPTED.** The report wrote no " *
+        acc = outpath("validation_acceptance.tsv"),
+        log = outpath("testlog.csv"))
+    isfile(acc) || return (false, "VERDICT: NOT ACCEPTED. The report wrote no " *
         "acceptance log: $(acc) is missing, so no chapter reported.")
-    isfile(log) || return (false, "**VERDICT: NOT ACCEPTED.** The API check journal " *
+    isfile(log) || return (false, "VERDICT: NOT ACCEPTED. The API check journal " *
         "$(log) is missing: the test suite did not run.")
     a = CSV.read(acc, DataFrame; delim = '\t')
     j = CSV.read(log, DataFrame)
@@ -533,10 +712,10 @@ function acceptance_verdict_from_files(;
     miss = [s for s in ACC_REQUIRED if !(s in seen)]
     ok   = abad == 0 && jbad == 0 && isempty(miss) && nrow(j) > 0
     txt  = ok ?
-      "**VERDICT: ACCEPTED.** API check journal: $(nrow(j)) records, 0 failed. " *
+      "VERDICT: ACCEPTED. API check journal: $(nrow(j)) records, 0 failed. " *
       "Acceptance log: $(nrow(a)) records, 0 failed. Required scenarios: " *
       "$(length(ACC_REQUIRED)), all reported." :
-      "**VERDICT: NOT ACCEPTED.** API check journal: $(nrow(j)) records, $(jbad) " *
+      "VERDICT: NOT ACCEPTED. API check journal: $(nrow(j)) records, $(jbad) " *
       "failed. Acceptance log: $(nrow(a)) records, $(abad) failed. Scenarios that " *
       "did not report: " * (isempty(miss) ? "none" : join(miss, ", ")) * "."
     (ok, txt)
