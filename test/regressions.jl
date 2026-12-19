@@ -958,7 +958,7 @@ end
         @test isempty(noeff)
 
         # То же для lsmeans_probe.csv: по нему make_spss.jl кладет числа Metida
-        # в шапку docs/spss/lsmeans_run.sps, и модель без спецификации выпадет
+        # в шапку docs/validation/spss/lsmeans_run.sps, и модель без спецификации выпадет
         # из синтаксиса молча. Сами числа пересчитывает validation_spss.jl §8.
         pf = joinpath(@__DIR__, "references", "lsmeans_probe.csv")
         if isfile(pf)
