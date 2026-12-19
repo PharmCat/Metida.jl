@@ -153,22 +153,16 @@ function lsml(lmm::LMM, want::Dict{Symbol, String};
     L
 end
 
-# Столбцы X, выброшенные при неполном ранге: pivotvec перечисляет оставленные.
-lsmdropped(lmm::LMM) = setdiff(1:coefn(lmm), view(lmm.pivotvec, 1:lmm.rankx))
-
 """
     lsmestimable(lmm::LMM, L, P)
 
 `true` when ``L'\\beta`` is estimable: ``\\|L' - L'P\\| < 10^{-8}`` with
-``P = X^{+}X``, and ``L_i = 0`` at every column `i` that the rank reduction
-dropped.
+``P = X^{+}X``. A nonzero coefficient at a dropped column does not by itself
+make the contrast non-estimable, because the same functional may have another
+representation in the retained basis.
 """
 function lsmestimable(lmm::LMM, L, P)
-    norm(L' .- L' * P) < 1e-8 || return false
-    for i in lsmdropped(lmm)
-        abs(L[i]) < 1e-10 || return false
-    end
-    true
+    _contrast_estimable(L, P)
 end
 
 # How many observations the combination of levels actually has. Read off X, not

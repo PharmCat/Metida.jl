@@ -366,8 +366,8 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
     # along, so the two public functions disagreed on one model.
     #
     # Found through `lsmeans`: a margin reported `estimable = true` with
-    # `SE = NaN`. `estimate` now uses the same reduced form, and `NaN` is left
-    # only where `l` really loads on a dropped column.
+    # `SE = NaN`. `estimate` now uses the same reduced form; a nonzero dropped
+    # load additionally requires the contrast to belong to the row space of X.
     #
     # The same testset found a second one behind it: with `df = NaN` - which is
     # what `dof_satter` returns for a dropped coefficient, by its own
@@ -414,6 +414,44 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         ok = _refmodel(); Metida.fit!(ok)
         @test Metida.estimate(ok, [0, 0, 0, 0, 0, 1.0]).se[1] ≈
               Metida.stderror(ok)[6] atol = 1E-12
+    end
+
+    # ------------------------------------------------------------------ M25 --
+    # A dropped column is only one possible basis for the same fixed-effect
+    # space. A contrast may load on it and still be estimable. On another
+    # platform QR pivoting can drop a different interaction column; requiring
+    # zero loads made the LSMeans result platform-dependent.
+    @testset "    M25: estimable contrasts do not depend on the dropped column" begin
+        lrd = Metida.LMM(@formula(var ~ 1 + period & formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(lrd; io = IOBuffer())
+        lfi = Metida.LMM(@formula(var ~ 0 + period & formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(lfi; io = IOBuffer())
+        tr = Metida.lsmeans(lrd, :formulation)
+        tf = Metida.lsmeans(lfi, :formulation)
+        @test all(tr.estimable)
+        @test all(isfinite, tr.means.estimate) && all(isfinite, tr.means.se)
+        @test all(isfinite, tr.means.df)
+        @test tr.means.estimate ≈ tf.means.estimate atol = 1E-8
+        @test tr.means.se ≈ tf.means.se atol = 1E-8
+        @test tr.means.df ≈ tf.means.df atol = 1E-6
+
+        drop = setdiff(1:Metida.coefn(lrd), view(lrd.pivotvec, 1:Metida.rankx(lrd)))
+        Ls = [Metida.lsml(lrd, Dict(:formulation => lv)) for lv in ("1", "2")]
+        @test any(L -> any(i -> abs(L[i]) > 1E-10, drop), Ls)
+        X = Metida.modelmatrix(lrd)
+        P = pinv(X) * X
+        for L in Ls
+            @test Metida.lsmestimable(lrd, L, P)
+            e = Metida.estimate(lrd, L)
+            @test isfinite(e.estimate[1]) && isfinite(e.se[1]) && isfinite(e.df[1])
+        end
+
+        lbad = zeros(Metida.coefn(lrd))
+        lbad[drop[1]] = 1.0
+        @test !Metida.lsmestimable(lrd, lbad, P)
+        @test isnan(Metida.estimate(lrd, lbad).se[1])
     end
 
     # ------------------------------------------------------------------ M17 --

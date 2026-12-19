@@ -868,20 +868,22 @@ end # 13
     lmmr = Metida.LMM(@formula(var ~ 1 + period & formulation), df0;
         random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
     Metida.fit!(lmmr)
-    Lr = Metida.lsml(lmmr, Dict(:formulation => "1"))
-    Xr = Metida.modelmatrix(lmmr)
+    Lr  = Metida.lsml(lmmr, Dict(:formulation => "1"))
+    Lr2 = Metida.lsml(lmmr, Dict(:formulation => "2"))
+    Xr  = Metida.modelmatrix(lmmr)
+    Pr  = pinv(Xr) * Xr
+    dropped = setdiff(1:Metida.coefn(lmmr), view(lmmr.pivotvec, 1:Metida.rankx(lmmr)))
     @refprop "ранг 8 из 9: один столбец выброшен" Metida.rankx(lmmr) == 8 && Metida.coefn(lmmr) == 9
-    @refprop "L лежит в строчном пространстве X" norm(Lr' .- Lr' * (pinv(Xr) * Xr)) < 1E-8
-    @refprop "но нагружен на выброшенный столбец" any(i -> abs(Lr[i]) > 1E-10, setdiff(1:Metida.coefn(lmmr), view(lmmr.pivotvec, 1:Metida.rankx(lmmr))))
-    @refprop "и потому неоценим" !Metida.lsmestimable(lmmr, Lr, pinv(Xr) * Xr)
-
+    @refprop "обе L лежат в строчном пространстве X" norm(Lr' .- Lr' * Pr) < 1E-8 && norm(Lr2' .- Lr2' * Pr) < 1E-8
+    @refprop "хотя бы одна L нагружена на выброшенный столбец" any(L -> any(i -> abs(L[i]) > 1E-10, dropped), (Lr, Lr2))
+    @refprop "обе L оценимы независимо от выбора выброшенного столбца" Metida.lsmestimable(lmmr, Lr, Pr) && Metida.lsmestimable(lmmr, Lr2, Pr)
 
     lsr = Metida.lsmeans(lmmr, :formulation)
-    i1  = findfirst(==(["1"]), lsr.levels)
-    i2  = findfirst(==(["2"]), lsr.levels)
-    @refprop "неоценима ровно одна строка из двух" count(lsr.estimable) == 1
-    @refprop "у неоценимой строки NaN" !lsr.estimable[i1] && isnan(lsr.means.estimate[i1])
-    @refprop "у оценимой есть и среднее, и ошибка" lsr.estimable[i2] && isfinite(lsr.means.estimate[i2]) && isfinite(lsr.means.se[i2])
+    @refprop "обе строки оценимы" count(lsr.estimable) == 2
+    @refprop "у всех строк есть конечные среднее и ошибка" all(isfinite, lsr.means.estimate) && all(isfinite, lsr.means.se)
+    @refrel "средние совпадают с моделью ячеек полного ранга" maximum(abs.(lsr.means.estimate .- lsi.means.estimate)) 0.0 1E-8
+    @refrel "стандартные ошибки совпадают с моделью ячеек полного ранга" maximum(abs.(lsr.means.se .- lsi.means.se)) 0.0 1E-8
+    @refrel "DF совпадают с моделью ячеек полного ранга" maximum(abs.(lsr.means.df .- lsi.means.df)) 0.0 1E-6
 
 
     lmmfi = Metida.LMM(@formula(var ~ formulation & log(var2)), df0;
