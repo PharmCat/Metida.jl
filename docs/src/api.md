@@ -144,6 +144,12 @@ Metida.coefn
 Metida.dof_satter
 ```
 
+### Metida.dof_kr
+
+```@docs
+Metida.dof_kr
+```
+
 ### Metida.estimate
 
 ```@docs
@@ -378,6 +384,12 @@ Metida.stderror
 
 ```@docs
 Metida.vcov
+```
+
+### Metida.vcov_kr
+
+```@docs
+Metida.vcov_kr
 ```
 
 ## Experimental

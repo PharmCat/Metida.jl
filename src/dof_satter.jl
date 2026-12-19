@@ -16,10 +16,39 @@ function gradc(lmm::LMM{T}, theta) where T
     grad
 end
 
-function getinvhes(lmm::LMM{T}) where T
+function _hessian_spectrum(lmm::LMM{T}) where T
     if isnothing(lmm.result.h)
         lmm.result.h = reml_hessian(lmm)
     end
+    H = lmm.result.h
+    all(isfinite, H) || return nothing
+    F = eigen(Symmetric((H .+ H') ./ 2))
+    scale = maximum(abs, F.values)
+    tol = scale * sqrt(eps(T)) * thetalength(lmm)
+    keep = findall(x -> x > tol, F.values)
+    return F, keep
+end
+
+function _log_unidentified!(logmsg::Function, lmm::LMM)
+    spectrum = _hessian_spectrum(lmm)
+    isnothing(spectrum) && return nothing
+    F, keep = spectrum
+    n = thetalength(lmm)
+    for i in setdiff(1:n, keep)
+        weights = abs2.(view(F.vectors, :, i))
+        largest = maximum(weights)
+        dominant = findall(x -> x >= 0.25 * largest, weights)
+        labels = join(["$j: $(strip(lmm.covstr.rcnames[j]))" for j in dominant], ", ")
+        logmsg(LMMLogMsg(:WARN,
+            "Covariance parameters are not identifiable along Hessian direction $i " *
+            "(eigenvalue $(F.values[i])); dominant parameter(s): $labels. " *
+            "Standard errors and degrees of freedom depending on this direction can be unreliable."))
+    end
+    nothing
+end
+
+function getinvhes(lmm::LMM{T}) where T
+    _log_unidentified!(msg -> lmmlog!(lmm, 1, msg), lmm)
     H = lmm.result.h
     n = thetalength(lmm)
 
@@ -34,10 +63,7 @@ function getinvhes(lmm::LMM{T}) where T
         return fill(T(NaN), n, n)
     end
 
-    F     = eigen(Symmetric((H .+ H') ./ 2))
-    scale = maximum(abs, F.values)
-    tol   = scale * sqrt(eps(T)) * n
-    keep = findall(x -> x > tol, F.values)
+    F, keep = _hessian_spectrum(lmm)
 
     if length(keep) < n
         lmmlog!(lmm, 1, LMMLogMsg(:WARN, "Hessian rank deficient or not positive definite: $(length(keep)) of $n directions retained; Satterthwaite DF computed on a reduced set."))

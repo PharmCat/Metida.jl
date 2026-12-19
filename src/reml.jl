@@ -126,7 +126,7 @@ function reml_sweep_β(lmm, data, θ::Vector{T};
         return T(Inf), fill(T(NaN), p), Symmetric(θ₂), T(Inf), false
     end
  
-    # Факторизация θ₂ разрушает матрицу — работаем на копии
+    # Факторизация θ₂ разрушает матрицу - работаем на копии
     R  = copy(θ₂)
     c2 = cholesky!(Symmetric(R, :U), check = false)
     if !issuccess(c2)
@@ -151,7 +151,7 @@ function reml_sweep_β(lmm, data, θ::Vector{T};
     β = copy(z)
     _usolve!(R, β)
  
-    # θ₃ ≤ 0 — вырожденная подгонка (нулевая остаточная дисперсия либо
+    # θ₃ ≤ 0 - вырожденная подгонка (нулевая остаточная дисперсия либо
     # накопленная ошибка). Раньше это маскировалось поправкой LDCORR.
     if !(θ₃ > zero(T))
         noerror = false
@@ -370,38 +370,16 @@ end
 #                     REML with provided β
 ################################################################################
 function core_sweep_β(lmm, data, θ::Vector{T}, β, n; maxthreads::Int = 16) where T
-    ncore     = min(num_cores(), n, maxthreads)
-    p         = lmm.rankx
-    accθ₁     = zeros(T, ncore)
-    accθ₂     = Vector{Matrix{T}}(undef, ncore)
-    accθ₃     = zeros(promote_type(T, eltype(β)), ncore)
-    erroracc  = trues(ncore)
-    gvec      = gmatvec(θ, lmm.covstr)
-    rθ            = lmm.covstr.tr[lmm.covstr.rn + 1:end] # ranges of R part of θ
-    d, r = divrem(n, ncore)
-    Base.Threads.@threads for t = 1:ncore
-        offset = min(t-1, r) + (t-1)*d
-        accθ₂[t] = zeros(T, p, p)
-        @inbounds for j ∈ 1:d+(t ≤ r)
-            i =  offset + j
-            q    = length(lmm.covstr.vcovblock[i])
-            qswm = q + p
-            Vp   = zeros(T, qswm, qswm)
-            V    = view(Vp, 1:q, 1:q)
-            Vx   = view(Vp, 1:q, q+1:qswm)
-            Vc   = view(Vp, q+1:qswm, q+1:qswm)
-            copyto!(Vx, data.xv[i])
-            vmatrix!(V, gvec, θ, rθ, lmm, i)
-            #-----------------------------------------------------------------------
-            swm, swr, ne = sweepb!(Vector{T}(undef, qswm), Vp, 1:q; logdet = true)
-            #-----------------------------------------------------------------------
-            if ne == false erroracc[t] = false end
-            accθ₁[t] += swr
-            accθ₂[t] .-= Vc
-            accθ₃[t]  += mulθ₃(data.yv[i], data.xv[i], β, V)
-        end
+    ncore = max(1, min(Base.Threads.nthreads(), n, maxthreads))
+    p = lmm.rankx
+    pp1 = p + 1
+    θ₁, C, noerror = _reml_blocks(lmm, data, θ, ncore)
+    θ₂ = zeros(T, p, p)
+    @inbounds for j in 1:p, i in 1:j
+        θ₂[i, j] = C[i, j]
     end
-    return sum(accθ₁), sum(accθ₂), sum(accθ₃), all(erroracc)
+    θ₃ = C[pp1, pp1] - 2 * dot(β, view(C, 1:p, pp1)) + dot(β, Symmetric(θ₂), β)
+    return θ₁, θ₂, θ₃, noerror
 end
 ###
 function reml_sweep_β(lmm, data, θ::Vector{T}, β; kwargs...) where T

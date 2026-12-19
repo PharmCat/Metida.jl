@@ -292,8 +292,8 @@ TOEPH = HeterogeneousToeplitz()
 As a repeated effect, see the note in [`TOEP`](@ref): the lag follows the
 effect's level indices, so every level must occur at most once within a subject,
 and [`TOEPHP`](@ref) is the row-position alternative. Note that `TOEPHP` is a
-hybrid — its variances are indexed by level but its correlations by row
-position — so on incomplete data it shifts the lags while keeping the per-level
+hybrid - its variances are indexed by level but its correlations by row
+position - so on incomplete data it shifts the lags while keeping the per-level
 variances.
 
 """

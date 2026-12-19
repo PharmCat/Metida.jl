@@ -44,7 +44,7 @@ end
 struct REMLOptObjective{L, D, C}
     lmm::L
     dv::D
-    ct::C          # lmm.covstr.ct — вектор :var/:rho/:theta
+    ct::C          # lmm.covstr.ct - вектор :var/:rho/:theta
     vlf::Symbol    # varlinkf
     rlf::Symbol    # rholinkf
     maxthreads::Int
@@ -288,6 +288,7 @@ function fit!(lmm::LMM{T}; kwargs...) where T
     if hes && lmm.result.fit
             # Hessian
         lmm.result.h      = reml_hessian(lmm, lmm.result.theta)
+        _log_unidentified!(msg -> lmmlog!(io, lmm, verbose, msg), lmm)
             # H positive definite check
         if !isposdef(Symmetric(lmm.result.h))
             lmmlog!(io, lmm, verbose, LMMLogMsg(:WARN, "Hessian is not positive definite."))

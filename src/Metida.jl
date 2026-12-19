@@ -40,7 +40,7 @@ SPGAU, SpatialGaussian, RawCoding,
 UN, Unstructured,
 CovarianceType,
 ACOV, BAND,
-fit, fit!, LMM, VarEffect, theta, logreml, m2logreml, m2logml, logml, thetalength, dof_satter, dof_contain, rankx, caic, lcontrast, typeiii, estimate, contrast,
+fit, fit!, LMM, VarEffect, theta, logreml, m2logreml, m2logml, logml, thetalength, dof_satter, dof_contain, dof_kr, vcov_kr, rankx, caic, lcontrast, typeiii, estimate, contrast,
 gmatrix, rmatrix, vmatrix!, responsename, nblocks, raneff,
 AbstractCovarianceType, AbstractCovmatMethod, MetidaModel,
 getlog, rand, rand!,
@@ -80,6 +80,7 @@ include("showutils.jl")
 include("statsmodels.jl")
 include("utils.jl")
 include("dof_satter.jl")
+include("dof_kr.jl")
 include("dof_contain.jl")
 include("fvalue.jl")
 include("typeiii.jl")

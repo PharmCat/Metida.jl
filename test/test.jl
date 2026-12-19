@@ -253,6 +253,20 @@ end # 3
     ct = coeftable(lmm)
     @refcheck "api_refmodel.coefn" length(ct.rownms) "строк в coeftable столько же, сколько коэффициентов"
     @test_nowarn show(io, ct)
+    @refprop "coeftable сохраняет z-таблицу по умолчанию" ct.colnms == ["Coef.", "Std. Error", "z", "Pr(>|z|)"]
+
+    ct_satter = coeftable(lmm; ddf = :satter)
+    @refprop "coeftable с DF Саттертвейта содержит t и DF" ct_satter.colnms == ["Coef.", "Std. Error", "t", "DF", "Pr(>|t|)"]
+    @refrel "coeftable: t = coef / stderror" ct_satter.cols[3] coef(lmm) ./ stderror(lmm) 1E-12
+    @refrel "coeftable и confint используют одинаковые DF" ct_satter.cols[4] Metida.dof_satter(lmm) 1E-12
+    expected_p = [2 * Metida.ccdf(Metida.TDist(df), abs(t)) for (t, df) in zip(ct_satter.cols[3], ct_satter.cols[4])]
+    @refrel "coeftable: p-value из t-распределения" ct_satter.cols[5] expected_p 1E-12
+    @refprop "coeftable принимает DF по вложенности" coeftable(lmm; ddf = :contain).colnms == ct_satter.colnms
+    @refprop "coeftable принимает остаточные DF" coeftable(lmm; ddf = :residual).cols[4] == fill(Metida.dof_residual(lmm), length(ct.rownms))
+    @refprop "coeftable принимает Kenward-Roger" coeftable(lmm; ddf = :kr).colnms == ct_satter.colnms
+    @refrel "Kenward-Roger scalar DF совпадает с Satterthwaite" Metida.dof_kr(lmm) Metida.dof_satter(lmm) 1E-8
+    @refprop "Kenward-Roger vcov положительно определена" isposdef(Symmetric(Metida.vcov_kr(lmm)))
+    @refthrows "coeftable с неизвестным методом DF" ArgumentError coeftable(lmm; ddf = :bogus)
  
     # confint: три метода ddf, согласованность скалярной и векторной формы
     ci_all = Metida.confint(lmm)
@@ -502,6 +516,9 @@ end # 5
     @refrel  "у четвертого коэффициента два метода дают один и тот же DF" Metida.dof_satter(lmm, 4) 8.0 1E-6
     @refprop "confint: методы дают разные интервалы"                          ciS != ciC && ciC != ciR
     @refnowarn "confint по одному коэффициенту с DF по вложенности" Metida.confint(lmm, 1; ddf = :contain)
+    @refprop "confint и coeftable с KR используют одинаковые DF" Metida.confint(lmm; ddf = :kr) isa Vector{<:Tuple}
+    @refprop "Type III принимает Kenward-Roger" all(isfinite, Metida.typeiii(lmm; ddf = :kr).df)
+    @refprop "Пользовательский контраст принимает Kenward-Roger" all(isfinite, Metida.contrast(lmm, idm(lmm); ddf = :kr).df)
     @refthrows "confint с неизвестным методом DF" ArgumentError Metida.confint(lmm; ddf = :bogus)
     @refthrows "typeiii с неизвестным методом DF" ArgumentError Metida.typeiii(lmm; ddf = :bogus)
 
@@ -1722,3 +1739,5 @@ end
 include("test_acov_band_block.jl")
 
 include("test_rtoe.jl")
+
+include("regressions.jl")

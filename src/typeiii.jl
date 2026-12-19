@@ -106,7 +106,9 @@ the F statistic `f`, the denominator degrees of freedom `df` and the p-value
 `pval`.
 
 `ddf` picks the denominator degrees of freedom: `:satter` (default,
-[`dof_satter`](@ref)), `:contain` ([`dof_contain`](@ref)) or `:residual`.
+[`dof_satter`](@ref)), `:contain` ([`dof_contain`](@ref)), `:residual` or
+`:kr` ([`dof_kr`](@ref)). Kenward–Roger also uses its adjusted covariance and
+F-statistic scaling.
 
 `contrasts` picks the null hypothesis tested for each term:
 
@@ -165,6 +167,7 @@ function typeiii(lmm::LMM; ddf::Symbol = :satter, contrasts::Symbol = :terms)
     df          = Vector{Float64}(undef, c)
     ndf         = Vector{Float64}(undef, c)
     pval        = Vector{Float64}(undef, c)
+    krcomp      = ddf == :kr ? _kr_components(lmm) : nothing
     for i = 1:c
         iterm = lmm.f.rhs.terms[i]
         
@@ -176,16 +179,21 @@ function typeiii(lmm::LMM; ddf::Symbol = :satter, contrasts::Symbol = :terms)
         
         fac[i]  = tname(iterm)
         L       = lcontrast(lmm, i; contrasts = contrasts)
-        F[i]    = fvalue(lmm, L)
         ndf[i]  = rank(L)
-        if ddf == :satter
-            df[i]  = dof_satter(lmm, L)
-        elseif ddf == :contain
-            df[i]  = dof_contain_f(lmm, i)
-        elseif ddf == :residual
-            df[i]  = dof_residual(lmm)
+        if ddf == :kr
+            reduced = lmm.rankx == coefn(lmm) ? L : view(L, :, lmm.pivotvec)
+            F[i], df[i] = _kr_fvalue(krcomp, lmm.result.beta, reduced)
         else
-            throw(ArgumentError("unknown ddf type, allowed: :satter, :contain, :residual (got $ddf)"))
+            F[i] = fvalue(lmm, L)
+            if ddf == :satter
+                df[i] = dof_satter(lmm, L)
+            elseif ddf == :contain
+                df[i] = dof_contain_f(lmm, i)
+            elseif ddf == :residual
+                df[i] = dof_residual(lmm)
+            else
+                throw(ArgumentError("unknown ddf type, allowed: :satter, :contain, :residual, :kr (got $ddf)"))
+            end
         end
         if ndf[i] > 0 && df[i] > 0
             pval[i] = ccdf(FDist(ndf[i], df[i]), F[i])
@@ -209,8 +217,9 @@ end
 Wald F test of `L β = 0` for a contrast matrix `l` you supply, with
 `size(l, 2) == coefn(lmm)`.
 
-`ddf` = `:satter` ([`dof_satter`](@ref)) or `:residual`, or any number to set
-the denominator degrees of freedom directly.
+`ddf` = `:satter` ([`dof_satter`](@ref)), `:residual`, `:kr`
+([`dof_kr`](@ref)), or any number to set the denominator degrees of freedom
+directly.
 
 Use it for a hypothesis that is not one of the terms of the formula;
 [`typeiii`](@ref) covers the terms, and [`lcontrast`](@ref) returns the `L` it
@@ -229,15 +238,23 @@ contrast(lmm, [0.5 0.5 -0.5 -0.5]; name = "AB vs CD")
 function contrast(lmm, l::AbstractMatrix; name::String = "Contrast", ddf = :satter)
     if !isfitted(lmm) error("Model not fitted!") end
     if coefn(lmm) != size(l, 2) error("size(l, 2) = $(size(l, 2)) not equal number of fixed effect coefficients = $(coefn(lmm))!") end
-    F    = fvalue(lmm, l)
-    ndf  = rank(l)
+    ndf = rank(l)
     if isa(ddf, Symbol)
-        if ddf == :satter
-            df  = dof_satter(lmm, l)
-        elseif ddf == :residual
-            df  = dof_residual(lmm)
+        if ddf == :kr
+            reduced = lmm.rankx == coefn(lmm) ? l : view(l, :, lmm.pivotvec)
+            F, df = _kr_fvalue(_kr_components(lmm), lmm.result.beta, reduced)
+        else
+            F = fvalue(lmm, l)
+            if ddf == :satter
+                df = dof_satter(lmm, l)
+            elseif ddf == :residual
+                df = dof_residual(lmm)
+            else
+                throw(ArgumentError("unknown ddf type, allowed: :satter, :residual, :kr (got $ddf)"))
+            end
         end
     else
+        F = fvalue(lmm, l)
         df = ddf
     end
     if ndf > 0 && df > 0

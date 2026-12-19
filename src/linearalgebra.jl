@@ -201,7 +201,7 @@ function _syrk_upper!(C::AbstractMatrix{T}, A::AbstractMatrix) where T
     return C
 end
  
-# --- решение Rᵀ Z = B (R — верхний фактор Холецкого) -------------------------
+# --- решение Rᵀ Z = B (R - верхний фактор Холецкого) -------------------------
 @inline function _ltsolve!(R::AbstractMatrix{T}, B::AbstractMatrix{T}) where T <: BlasFloat
     BLAS.trsm!('L', 'U', 'T', 'N', one(T), R, B)
     return B

@@ -12,3 +12,6 @@ etc/
 validation/
 Manifest*.toml
 local_env.jl
+
+docs/src/traceability.md
+docs/validation/output

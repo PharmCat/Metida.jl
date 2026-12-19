@@ -122,3 +122,11 @@ missing_lmm,G,formulation,subject,DIAG
 swc_lmm,R,1,subject,SWC
 swc_lsi,R,1,subject,SI
 aliases_lmm,G,formulation,subject,DIAG
+s1_lmmf0,G,formulation,subject,DIAG
+s1_lmmlog,G,formulation,subject,DIAG
+s10_lmmint,G,1 + var^2,subject,SI
+m_si_si_csh_lmm_2,G,1,subject,SI
+m_si_si_csh_lmm_2,G,1,r1&subject,SI
+m_si_si_csh_lmm_2,R,p,subject,CSH
+lsm_cov,G,formulation,subject,DIAG
+lsm_covint,G,formulation,subject,DIAG
