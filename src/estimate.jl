@@ -9,20 +9,52 @@ struct EstimateTable
     cil::Vector{Float64}
     ciu::Vector{Float64}
 end
+_contrast_estimable(l, P) = norm(l' .- l' * P) < 1e-8
+
+# Стандартная ошибка контраста.
+function contrast_se(lmm, l::AbstractVector)
+    coefn(lmm) == lmm.rankx && return sqrt(dot(l, lmm.result.c, l))
+    piv = view(lmm.pivotvec, 1:lmm.rankx)
+    loads_dropped = false
+    for i in 1:coefn(lmm)
+        if !(i in piv) && !iszero(l[i])
+            loads_dropped = true
+            break
+        end
+    end
+    if loads_dropped
+        X = lmm.data.xv
+        P = pinv(X) * X
+        _contrast_estimable(l, P) || return oftype(float(l[1]), NaN)
+    end
+    lr = view(l, piv)
+    sqrt(dot(lr, lmm.result.c, lr))
+end
+
+function contrast_stats(est, se, df, level)
+    (isfinite(se) && isfinite(df) && df > 0) && isfinite(est) || return (NaN, NaN, NaN, NaN)
+    t    = abs(est / se)
+    pval = ccdf(TDist(df), t) * 2
+    d    = se * quantile(TDist(df), 1 - (1 - level) / 2)
+    (t, pval, est - d, est + d)
+end
 """
     estimate(lmm, l::AbstractVector; level = 0.95, name = "Estimate")
 
 Estimate table for l vector. Satter DF used.
+
+On a model of deficient rank a contrast with zero load on every dropped
+coefficient uses the retained model basis directly. With a nonzero dropped
+load its standard error is finite only when `l` also belongs to the row space
+of `X`; otherwise it is `NaN`. Loading on a dropped coefficient alone does not
+make a contrast non-estimable. Where `se` or `df` is `NaN`, `t`, `pval` and the
+interval are `NaN` too and no `TDist` is built.
 """
 function estimate(lmm, l::AbstractVector; level = 0.95, name = "Estimate")
     est  = coef(lmm)'*l
-    se   = sqrt(dot(l, vcov(lmm), l))
+    se   = contrast_se(lmm, l)
     df   = dof_satter(lmm, l)
-    t    = abs(est/se)
-    pval = ccdf(TDist(df), t)*2
-    d = se*quantile(TDist(df), 1-(1-level)/2)
-    cil = est - d
-    ciu = est + d
+    t, pval, cil, ciu = contrast_stats(est, se, df, level)
     EstimateTable([name], [est], [se], [df], [t], [pval], [level], [cil], [ciu])
 end
 """
@@ -46,13 +78,9 @@ function estimate(lmm; level = 0.95)
         fill!(l, 0)
         l[i]  = 1
         vest[i] = coe'*l
-        vse[i]  = sqrt(dot(l, vcov(lmm), l))
+        vse[i]  = contrast_se(lmm, l)
         vdf[i]  = dof_satter(lmm, l)
-        vt[i]   = abs(vest[i]/vse[i])
-        vpval[i]= ccdf(TDist(vdf[i]), vt[i])*2
-        d       = vse[i]*quantile(TDist(vdf[i]), 1-(1-level)/2)
-        vcil[i] = vest[i] - d
-        vciu[i] = vest[i] + d
+        vt[i], vpval[i], vcil[i], vciu[i] = contrast_stats(vest[i], vse[i], vdf[i], level)
     end
     EstimateTable(vname, vest, vse, vdf, vt, vpval, vlevel, vcil, vciu)
 end

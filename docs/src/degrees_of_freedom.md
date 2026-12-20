@@ -13,13 +13,13 @@ increasing cost.
 |---|---|---|
 | ``N,\ p,\ t`` | observations, ``\operatorname{rank}(X)``, number of covariance parameters | `nobs`, `rankx`, `thetalength` |
 | ``\theta`` | covariance parameters at the optimum | `lmm.result.theta` |
-| ``V(\theta)`` | marginal covariance ``ZGZ^{\prime}+R`` | — |
+| ``V(\theta)`` | marginal covariance ``ZGZ^{\prime}+R`` | - |
 | ``C`` | ``\left(X^{\prime}V^{-1}X\right)^{-1}``, covariance of ``\hat\beta`` | `lmm.result.c`, `vcov(lmm)` |
 | ``H`` | Hessian of the profiled ``-2\ell_R`` with respect to ``\theta`` | `lmm.result.h` |
 | ``W`` | asymptotic covariance of ``\hat\theta``, ``W = 2H^{-1}`` | `getinvhes(lmm)` |
-| ``l`` | contrast vector, length ``p`` | — |
+| ``l`` | contrast vector, length ``p`` | - |
 | ``L`` | contrast matrix, ``k\times p`` | `lcontrast(lmm, i)` |
-| ``g`` | vector with ``g_i = l^{\prime}(\partial C/\partial\theta_i)\,l`` | — |
+| ``g`` | vector with ``g_i = l^{\prime}(\partial C/\partial\theta_i)\,l`` | - |
 | ``\nu_i,\ E`` | per-direction DF and their Fai–Cornelius sum | `vm`, `em` |
 
 
@@ -32,7 +32,7 @@ increasing cost.
 ```
 
 Implemented as `dof_residual(lmm) = nobs(lmm) - lmm.rankx`. Exact only when
-``V`` is known up to a single scale factor — that is, for a model whose covariance
+``V`` is known up to a single scale factor - that is, for a model whose covariance
 structure reduces to ``\sigma^2 I``. For any other structure it is
 anti-conservative, sometimes severely so: a between-subject effect in a repeated
 measures design gets ``N-p`` instead of roughly the number of subjects.
@@ -55,7 +55,7 @@ coefficient ``i``:
 ```math
 \mathrm{rank}\!\left(\big[\,X \;\; Z_r\,\big]\right)
 ```
-   where ``Z_r`` is the **full** design matrix of that random effect — the
+   where ``Z_r`` is the **full** design matrix of that random effect - the
    Kronecker expansion over all its subjects, of size ``N \times (q_r \cdot n_r)``.
 3. Return the minimum over those ranks. If no random effect contains the term,
    return ``N - \mathrm{rank}([X\;Z])`` with ``Z`` the concatenation of all
@@ -65,7 +65,7 @@ coefficient ``i``:
 Available as `ddf = :contain`. Returns an `Int`.
 
 !!! note
-    Containment DDF are integers determined by the design alone — they do not
+    Containment DDF are integers determined by the design alone - they do not
     depend on ``\hat\theta``. That makes them reproducible but insensitive to the
     actual covariance structure.
 
@@ -78,7 +78,7 @@ model and cached.
 
 ### 4.1 The Hessian ``H``
 
-`reml_hessian(lmm)` returns the Hessian of the **profiled** criterion — the same
+`reml_hessian(lmm)` returns the Hessian of the **profiled** criterion - the same
 function the optimizer minimized, with ``\hat\beta(\theta)`` substituted
 internally.
 
@@ -102,10 +102,10 @@ Why finite differences of an exact gradient rather than nested AD:
   far tighter than the ``10^{-2}`` tolerance at which DDF are typically reported;
 * nested AD would require specializing the whole block pass for
   `Dual{Dual{Float64,c},c}`, whose element carries ``(1+c)^2`` floats. That path is
-  never exercised by `fit!`, so it must be compiled from scratch — the dominant
+  never exercised by `fit!`, so it must be compiled from scratch - the dominant
   cost for a quantity evaluated once per fit;
 * the cost is ``2t`` gradient evaluations, against roughly ``(1+c)`` gradient-equivalents
-  for nested AD — comparable at run time, negligible at compile time.
+  for nested AD - comparable at run time, negligible at compile time.
 
 
 ### 4.2 The asymptotic covariance ``W``
@@ -138,7 +138,7 @@ threshold:
 
 Truncation is reported to the log. If ``H`` contains non-finite entries, or if no
 eigenvalue survives, `getinvhes` returns a matrix of `NaN` and records an `:ERROR`
-message — so the failure propagates to `NaN` DDF rather than silently producing a
+message - so the failure propagates to `NaN` DDF rather than silently producing a
 number.
 
 !!! note
@@ -201,9 +201,9 @@ Matching the first two moments of a scaled ``\chi^2`` yields
 | Condition | Returned | Logged |
 |---|---|---|
 | ``\mathrm{DDF} \le 0`` | `NaN` | `:ERROR` |
-| ``0 < \mathrm{DDF} < 1`` | ``1`` | — |
-| ``\mathrm{DDF} > N-p`` | ``N-p`` | — |
-| otherwise | ``\mathrm{DDF}`` | — |
+| ``0 < \mathrm{DDF} < 1`` | ``1`` | - |
+| ``\mathrm{DDF} > N-p`` | ``N-p`` | - |
+| otherwise | ``\mathrm{DDF}`` | - |
 
 The lower clamp keeps the resulting ``t`` distribution defined. The upper clamp is a
 safeguard, not part of the method: Satterthwaite DDF have no analytic upper bound,
@@ -232,7 +232,7 @@ be the spectral decomposition, and let ``\ell_i`` be the ``i``-th row of
 
 The identity that makes ``\lambda_i`` the right numerator is
 ``Q^{\prime}LCL^{\prime}Q = \Lambda``, so ``\ell_i^{\prime} C \ell_i = \lambda_i``
-— exactly the ``l^{\prime}Cl`` of §5 for that direction.
+- exactly the ``l^{\prime}Cl`` of §5 for that direction.
 
 Summing only the directions with more than two degrees of freedom,
 
@@ -250,7 +250,7 @@ last bits. Calling `eigen` on such a matrix dispatches to the general LAPACK pat
 (`geevx!`, with balancing), whose eigenvectors are not guaranteed orthonormal and
 whose behaviour on nearly degenerate spectra varies between BLAS versions.
 Wrapping in `Symmetric` selects `syevr!`: real eigenvalues, orthonormal
-eigenvectors — which is what makes ``Q^{\prime} = Q^{-1}`` valid in the formula
+eigenvectors - which is what makes ``Q^{\prime} = Q^{-1}`` valid in the formula
 above.
 
 **Selecting the largest eigenvalues.** `eigen(Symmetric(·))` returns eigenvalues in
@@ -265,7 +265,7 @@ a row per direction inside the loop.
 
 Same guard table as §5. The important case is ``E \le q``: the denominator
 ``E-q`` is then non-positive, the DDF comes out ``\le 0``, and `NaN` is returned.
-This is not a numerical accident — it means that no direction (or almost none)
+This is not a numerical accident - it means that no direction (or almost none)
 achieved ``\nu_i > 2``, so the Fai–Cornelius approximation does not apply to this
 contrast under this fit.
 
@@ -281,17 +281,19 @@ contrast under this fit.
 
 | Function | Default | Accepted |
 |---|---|---|
-| `confint(lmm; ddf = ...)` | `:satter` | `:satter`, `:contain`, `:residual` |
-| `typeiii(lmm; ddf = ...)` | `:satter` | `:satter`, `:contain`, `:residual` |
-| `contrast(lmm, L; ddf = ...)` | `:satter` | `:satter`, `:residual`, or a number |
-| `estimate(lmm, l)` | `:satter` | — |
-| `coeftable(lmm)` | — | uses a ``z`` statistic, **no** DDF |
+| `confint(lmm; ddf = ...)` | `:satter` | `:satter`, `:contain`, `:residual`, `:kr` |
+| `typeiii(lmm; ddf = ...)` | `:satter` | `:satter`, `:contain`, `:residual`, `:kr` |
+| `contrast(lmm, L; ddf = ...)` | `:satter` | `:satter`, `:residual`, `:kr`, or a number |
+| `estimate(lmm, l)` | `:satter` | - |
+| `coeftable(lmm; ddf = ...)` | `:z` | `:z`, `:satter`, `:contain`, `:residual`, `:kr` |
 
 !!! warning
-    `coeftable`, and therefore the table printed by `show(lmm)`, uses a normal
-    approximation rather than a ``t`` distribution with Satterthwaite DDF. On small
-    samples this understates ``p``-values. Use `estimate`, `confint` or `typeiii`
-    for inference.
+    By default `coeftable`, and therefore the table printed by `show(lmm)`, uses
+    a normal approximation rather than a ``t`` distribution with Satterthwaite
+    DDF. On small samples this understates ``p``-values. Use
+    `coeftable(lmm; ddf = :satter)`, `estimate`, `confint` or `typeiii` for
+    inference with explicit degrees of freedom. The default is retained for
+    compatibility in the 0.17 series and is planned to change in 0.18.0.
 
 Single-coefficient hypotheses use the ``t`` distribution with the DDF from §5;
 multi-row hypotheses use ``F(k, \mathrm{DDF})`` with the DDF from §6 and
@@ -338,8 +340,8 @@ implementations happening to select a compatible basis.
 
 **Truncation is a discrete decision.** A covariance parameter whose eigenvalue sits
 near ``\tau`` is either fully retained or fully removed. If ``\hat\theta``
-approaches a boundary, small changes in the fit — including changes in floating
-point summation order caused by a different thread count — can flip that decision
+approaches a boundary, small changes in the fit - including changes in floating
+point summation order caused by a different thread count - can flip that decision
 and move the DDF. Fix `maxthreads` for reproducible reporting, and check
 `getlog(lmm)` for truncation warnings.
 
@@ -351,8 +353,10 @@ hand must have `coefn(lmm)` columns, matching what `lcontrast` produces.
 sampling distribution of ``l^{\prime}\hat Cl`` by a scaled ``\chi^2`` matched on two
 moments, using a first-order expansion in ``\hat\theta - \theta``. The
 approximation degrades when the number of subjects is small relative to the number
-of covariance parameters. Kenward–Roger, which additionally corrects ``C`` itself
-for the estimation of ``\theta``, is the standard remedy and is not currently
-implemented.
+of covariance parameters. Kenward–Roger additionally corrects ``C`` itself for the
+estimation of ``\theta`` and is available through `dof_kr`, `vcov_kr` and
+`ddf = :kr`. SPSS parity is checked for DIAG, VC, UN, TOEP and unbalanced
+`1fptime`; the `s10_linc` F statistics and the special boundary result of 14
+remain registered divergences, not assumed behaviour.
 
 ---

@@ -144,6 +144,12 @@ Metida.coefn
 Metida.dof_satter
 ```
 
+### Metida.dof_kr
+
+```@docs
+Metida.dof_kr
+```
+
 ### Metida.estimate
 
 ```@docs
@@ -380,6 +386,12 @@ Metida.stderror
 Metida.vcov
 ```
 
+### Metida.vcov_kr
+
+```@docs
+Metida.vcov_kr
+```
+
 ## Experimental
 
 ### Metida.SpatialExponentialD
@@ -412,6 +424,11 @@ Metida.ScaledWeightedCov
 Metida.ACOV
 ```
 
+### Metida.BAND
+
+```@docs
+Metida.BAND
+```
 
 ### Metida.dof_contain
 

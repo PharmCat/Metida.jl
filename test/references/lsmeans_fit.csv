@@ -1,0 +1,5 @@
+model_id,m2logreml,theta,coefnames
+api_refmodel,16.241112644506067,0.44732228 0.3673667559 0.1850675552,(Intercept) | sequence: 2 | period: 2 | period: 3 | period: 4 | formulation: 2
+lsm_cov,21.297049525903603,0.4473584263 0.368812592 0.1964437082,(Intercept) | sequence: 2 | period: 2 | period: 3 | period: 4 | formulation: 2 | var2
+lsm_covint,19.268963088545863,0.3324131551 0.3492701385 0.1904331007,(Intercept) | formulation: 2 | var2 | formulation: 2 & var2
+s6_lmmc,21.76579819085285,0.2222829778 0.4445659556,(Intercept) | period: 2 | period: 3 | period: 4 | formulation: 2 | period: 2 & formulation: 2 | period: 3 & formulation: 2 | period: 4 & formulation: 2

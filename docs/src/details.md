@@ -99,6 +99,35 @@ Quantities exposed to the user:
 \texttt{logreml} = \ell_R = -\tfrac{1}{2}\,(-2\ell_R)
 ```
 
+### 2.1 REML and ML at a supplied β
+
+The shared kernel `core_sweep_β` evaluates the quadratic form at any supplied ``β``:
+
+```math
+\theta_3(\beta) = (y-X\beta)^{\prime}V^{-1}(y-X\beta).
+```
+
+It also returns ``\theta_1 = \log|V|`` and ``\theta_2 = X^{\prime}V^{-1}X``.
+The two criteria assembled from these terms are not interchangeable:
+
+```math
+-2\ell_M(\theta,\beta) = \theta_1 + \theta_3(\beta) + N\log 2\pi,
+```
+```math
+-2\ell_R(\theta,\beta) = \theta_1 + \log|\theta_2| + \theta_3(\beta)
+                         + (N-p)\log 2\pi.
+```
+
+Consequently, at the same ``(\theta,\beta)`` their difference is
+``-2\ell_R + 2\ell_M = \log|X^{\prime}V^{-1}X| - p\log 2\pi``.
+The supplied-β method `reml_sweep_β(lmm, data, θ, β)` is therefore not an ML evaluation.
+It is an extended REML criterion used for calculations around the fixed effects, not a separate "conditional REML likelihood".
+At ``\beta = \hat\beta(\theta)`` it coincides with the profiled REML criterion above.
+
+When ``β`` is genuinely known, the likelihood for estimating ``\theta`` is ordinary ML, available through `m2logml(lmm, β, θ)`.
+Conversely, a current ``β`` used in the REML optimization or AI/scoring path does not justify dropping the ``\log|X^{\prime}V^{-1}X|`` term.
+Doing so would change the objective and its optimum in ``\theta``.
+
 ---
 
 ## 3. What actually has to be computed
@@ -179,7 +208,7 @@ Every element of ``\theta`` carries a type (`lmm.covstr.ct`):
 | `:theta` | other (spatial range, etc.) | ``\mathbb{R}`` |
 
 !!! note
-    For `:var` the vector ``\theta`` stores **``\sigma``, not ``\sigma^2``** — the
+    For `:var` the vector ``\theta`` stores **``\sigma``, not ``\sigma^2``** - the
     covariance builders square it. This matters when cross-checking against
     SAS/SPSS, which report variances, and whenever converting between scales.
 
@@ -232,7 +261,7 @@ The inverse transforms:
 Parameters of type `:theta` are not transformed.
 
 The choice of link function changes the geometry of the optimization problem and
-may shift the located optimum slightly — which is why `m2logreml` agrees across
+may shift the located optimum slightly - which is why `m2logreml` agrees across
 different `rholinkf` settings only to within convergence tolerance.
 
 *Source:* `utils.jl`, functions `vlink`, `vlinksq`, `rholinksigmoid`,
@@ -292,7 +321,7 @@ G_{ij} = \theta_1^{2}\,\theta_2\,\theta_3^{|i-j|-1}
 G_{ii} = \theta_1^{2}, \qquad G_{ij} = \theta_1^{2}\,\theta_{|i-j|+1}
 ```
 
-**ToeplitzParameterized (`TOEPP(k)`)**, ``k`` parameters — the same, but banded:
+**ToeplitzParameterized (`TOEPP(k)`)**, ``k`` parameters - the same, but banded:
 ```math
 G_{ij} = \begin{cases}
 \theta_1^{2}\,\theta_{|i-j|+1}, & 0 < |i-j| < k\\
@@ -305,7 +334,7 @@ G_{ij} = \begin{cases}
 G_{ii} = \theta_i^{2}, \qquad G_{ij} = \theta_i\theta_j\,\theta_{q+|i-j|}
 ```
 
-**HeterogeneousToeplitzParameterized (`TOEPHP(k)`)** — the banded variant of `TOEPH`.
+**HeterogeneousToeplitzParameterized (`TOEPHP(k)`)** - the banded variant of `TOEPH`.
 
 **Unstructured (`UN`)**, ``q + q(q-1)/2`` parameters:
 ```math
@@ -412,9 +441,9 @@ R_i \;\leftarrow\; R_i \circ M_i
 For block ``i`` the order of operations is strictly as follows:
 
 1. ``V_i \leftarrow 0``
-2. ``V_i \leftarrow V_i + R_i`` — `rmat_base_inc!`
-3. apply weights — `applywts!`
-4. ``V_i \leftarrow V_i + Z_i G Z_i^{\prime}`` — `zgz_base_inc!`
+2. ``V_i \leftarrow V_i + R_i`` - `rmat_base_inc!`
+3. apply weights - `applywts!`
+4. ``V_i \leftarrow V_i + Z_i G Z_i^{\prime}`` - `zgz_base_inc!`
 
 Step 4 proceeds over subject sub-blocks: for each random effect ``r`` and each
 subject occupying positions ``s`` within the block,
@@ -428,7 +457,7 @@ The kernel ``\Theta \leftarrow \Theta + ABA^{\prime}`` is hand-written and fills
 is held as an upper triangle in memory, the lower triangle stays zero, and
 everything downstream uses the `Symmetric(·, :U)` wrapper.
 
-*Source:* `utils.jl`, `vmatrix!(V, G, θ, rθ, lmm, i)` — the entry point used inside
+*Source:* `utils.jl`, `vmatrix!(V, G, θ, rθ, lmm, i)` - the entry point used inside
 REML; the public counterpart is `vmatrix(lmm, i)`.
 
 ---
@@ -437,12 +466,12 @@ REML; the public counterpart is `vmatrix(lmm, i)`.
 ## 10. The block pass: Cholesky and triangular solves
 
 This is the computational core, implemented once in `_reml_blocks` and shared by
-every consumer of the criterion — the objective value, the gradient, the Hessian,
+every consumer of the criterion - the objective value, the gradient, the Hessian,
 and the alternative optimizer back-ends.
 
 For each block:
 
-**Step 1 — Cholesky factorization of ``V_i``.**
+**Step 1 - Cholesky factorization of ``V_i``.**
 
 ```math
 V_i = U_i^{\prime} U_i, \qquad U_i \ \text{upper triangular}
@@ -456,16 +485,16 @@ V_i = U_i^{\prime} U_i, \qquad U_i \ \text{upper triangular}
 
 Performed in place on the upper triangle of ``V_i``:
 `cholesky!(Symmetric(V, :U), check = false)`. Failure is detected through the
-returned `info`/`issuccess` — a non-positive-definite ``V_i`` immediately yields
+returned `info`/`issuccess` - a non-positive-definite ``V_i`` immediately yields
 ``+\infty`` for the objective.
 
-**Step 2 — log determinant, for free.**
+**Step 2 - log determinant, for free.**
 
 ```math
 \log|V_i| = 2\sum_{k=1}^{q_i}\log (U_i)_{kk}
 ```
 
-**Step 3 — one triangular solve against the augmented right-hand side.**
+**Step 3 - one triangular solve against the augmented right-hand side.**
 
 Write ``A_i = [X_i \;\; y_i] \in \mathbb{R}^{q_i\times(p+1)}`` for the augmented
 block, and ``\tilde A_i`` for its whitened counterpart:
@@ -474,7 +503,7 @@ block, and ``\tilde A_i`` for its whitened counterpart:
 \tilde A_i = U_i^{-\prime} A_i
 ```
 
-**Step 4 — one symmetric rank-``(p+1)`` update.**
+**Step 4 - one symmetric rank-``(p+1)`` update.**
 
 ```math
 C \;\leftarrow\; C + \tilde A_i^{\prime}\tilde A_i
@@ -612,7 +641,7 @@ The covariance of the fixed-effect estimates:
 \widehat{\operatorname{Var}}(\hat\beta) = \left(X^{\prime}V^{-1}X\right)^{-1}
 ```
 
-— this is `vcov(lmm)`, `lmm.result.c`; `stderror(lmm)` is the square root of its
+- this is `vcov(lmm)`, `lmm.result.c`; `stderror(lmm)` is the square root of its
 diagonal.
 
 
@@ -632,7 +661,7 @@ correlation parameters; then ``f^{-1}`` is applied.
 
 The default method is Newton's (`Optim.Newton` with Hager–Zhang line search). The
 gradient and Hessian are obtained by automatic differentiation (`ForwardDiff`)
-through the same implementation of ``F`` — the generic path of §11. The chunk size
+through the same implementation of ``F`` - the generic path of §11. The chunk size
 is ``\min(8, t)``.
 
 After convergence:

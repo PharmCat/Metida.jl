@@ -214,33 +214,63 @@ function fit_lmm!(lmmb, init, dist, rng)
     lmmb
 end
 """
+    check_lmm!(rml, log, lmmb, i)
 
-Check bootstrap results
+Append the index `i` to `rml` if the fit of replicate `i` did not converge. A
+message of level `:ERROR` is written to `log`.
+
+See also [`boundary_report!`](@ref).
 """
-function check_lmm!(rml, log, lmmb, tlmm, tv, vi, i, ll, ul)
-    if isfitted(lmmb)
-        for v in vi
-            vvar =  tv[v]^2 / tlmm[v]
-            if !(ll < vvar < ul)
-                push!(rml, i)
-                lmmlog!(log, 1, LMMLogMsg(:WARN, "Itaration $i is suspisious: variance ratio = $vvar ."))
-                break
-            end
-        end
-    else
+function check_lmm!(rml, log, lmmb, i)
+    if !isfitted(lmmb)
         push!(rml, i)
-        lmmlog!(log, 1, LMMLogMsg(:ERROR, "Itaration $i was not successful."))
+        lmmlog!(log, 1, LMMLogMsg(:ERROR, "Iteration $i was not successful."))
     end
+end
+"""
+    boundary_report!(log, lmm, tv, n; vartol = 1e-6, rhotol = 1e-6)
+
+Count the covariance parameter estimates of the first `n` replicates in `tv`
+that lie on the boundary of the parameter space, and write the counts to `log`
+at level `:WARN`. A variance estimate is counted when ``|θ| < vartol``. A
+correlation estimate is counted when ``1 - |θ| < rhotol``. Replicates are
+retained.
+
+See also [`check_lmm!`](@ref), [`bootstrap`](@ref).
+"""
+function boundary_report!(log, lmm, tv, n; vartol = 1e-6, rhotol = 1e-6)
+    nvb = 0
+    nrb = 0
+    for i = 1:lmm.covstr.tl
+        v = tv[i]
+        if lmm.covstr.ct[i] == :var
+            nvb += count(x -> abs(x) < vartol, view(v, 1:min(n, length(v))))
+        elseif lmm.covstr.ct[i] == :rho
+            nrb += count(x -> 1 - abs(x) < rhotol, view(v, 1:min(n, length(v))))
+        end
+    end
+    if nvb > 0
+        lmmlog!(log, 1, LMMLogMsg(:WARN, "$(nvb) variance parameter estimate(s) across replicates are at zero; the bootstrap distribution touches the boundary of the parameter space."))
+    end
+    if nrb > 0
+        lmmlog!(log, 1, LMMLogMsg(:WARN, "$(nrb) correlation parameter estimate(s) across replicates are at |ρ| = 1; the bootstrap distribution touches the boundary of the parameter space."))
+    end
+    return nvb, nrb
 end
 """
     Simple bootstrap.
 """
 function bootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
+    # One strap vector per coefficient of X, so that straps(br, j) stays aligned
+    # with coefnames(br) and br.beta. coef_/stderror_ are of length rankx, so on
+    # a rank-deficient model the estimable positions are filled through
+    # pivotvec and the dropped ones keep NaN - the same convention coef/stderror
+    # use (zero / NaN for a redundant parameter).
     bv   = Vector{Vector{Float64}}(undef, coefn(lmm))
     vv   = Vector{Vector{Float64}}(undef, coefn(lmm))
     for i = 1:coefn(lmm)
-        bv[i] = Vector{Float64}(undef, n)
-        vv[i] = Vector{Float64}(undef, n)
+        bv[i] = fill(NaN, n)
+        vv[i] = fill(NaN, n)
     end
     tv   = Vector{Vector{Float64}}(undef, thetalength(lmm))
     for i = 1:thetalength(lmm)
@@ -250,14 +280,13 @@ function bootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
     log  = Vector{LMMLogMsg}(undef, 0)
 
    
-    mres = ModelResult(false, nothing, fill(NaN, thetalength(lmm)), NaN, fill(NaN, coefn(lmm)), nothing, fill(NaN, coefn(lmm), coefn(lmm)), fill(NaN, coefn(lmm)), nothing, false)
+    # beta, c and se live in the REDUCED space: fit! writes vectors of length
+    # rankx into them. Sizing them from coefn made every replicate fit fail on a
+    # rank-deficient model (all n replicates logged "was not successful" and the
+    # strap vectors came back empty).
+    mres = ModelResult(false, nothing, fill(NaN, thetalength(lmm)), NaN, fill(NaN, lmm.rankx), nothing, fill(NaN, lmm.rankx, lmm.rankx), fill(NaN, lmm.rankx), nothing, false)
     lmmb = LMM(lmm.model, lmm.f, lmm.modstr, lmm.covstr, lmm.data, LMMDataViews(lmm.dv.xv, deepcopy(lmm.dv.yv)), lmm.nfixed, lmm.rankx, lmm.pivotvec, mres, lmm.maxvcbl, lmm.wts, Vector{LMMLogMsg}(undef, 0))
 
-    vi   = findall(x-> x == :var, lmm.covstr.ct)
-    tlmm = theta_(lmm) .^ 2
-    # ratio limits to delete theta values for var
-    ll   = quantile(FDist(1, 1), 1/n)
-    ul   = quantile(FDist(1, 1), 1 - 1/n)
     dist = Vector{FullNormal}(undef, nblocks(lmm))
     make_dist_vec!(dist, lmm)
 
@@ -272,20 +301,25 @@ function bootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
         c = coef_(lmmb)
         s = stderror_(lmmb)
         t = theta_(lmmb)
-        for j = 1:coefn(lmm)
-            bv[j][i] = c[j]
-            vv[j][i] = s[j]
+        for j = 1:lmm.rankx
+            bv[lmm.pivotvec[j]][i] = c[j]
+            vv[lmm.pivotvec[j]][i] = s[j]
         end
         for j = 1:thetalength(lmm)
             tv[j][i] = t[j]
         end
-        check_lmm!(rml, log, lmmb, tlmm, t, vi, i, ll, ul)
+        check_lmm!(rml, log, lmmb, i)
         lmmb.result.fit = false
         if verbose next!(p) end
     end
     lmmlog!(log, 1, LMMLogMsg(:INFO, "End bootstrap..."))
-    deln = [length(length(rml))]
+    boundary_report!(log, lmm, tv, n)
+    # `length(length(rml))` is `length(::Int)`, i.e. always 1 - deln used to
+    # report [1] whatever happened. Count before deleting, and report before
+    # resizing rml away.
+    deln = [length(rml)]
     if del && length(rml) > 0
+        lmmlog!(log, 1, LMMLogMsg(:WARN, "Some results ($(length(rml))) was deleted."))
         for j = 1:coefn(lmm)
             deleteat!(bv[j], rml)
             deleteat!(vv[j], rml)
@@ -294,7 +328,6 @@ function bootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
             deleteat!(tv[j], rml)
         end
         resize!(rml, 0)
-        lmmlog!(log, 1, LMMLogMsg(:WARN, "Some results ($(length(rml))) was deleted."))
     end
     BootstrapResult(lmm, coefnames(lmm), coef(lmm), stderror(lmm), theta(lmm), bv, vv, tv, rml, deln, log)
 end
@@ -314,13 +347,13 @@ function dbootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
     rml  = Vector{Int}(undef, 0)
     log  = Vector{LMMLogMsg}(undef, 0)
 
-    mres = ModelResult(false, nothing, fill(NaN, thetalength(lmm)), NaN, fill(NaN, coefn(lmm)), nothing, fill(NaN, coefn(lmm), coefn(lmm)), fill(NaN, coefn(lmm)), nothing, false)
+    # beta, c and se live in the REDUCED space: fit! writes vectors of length
+    # rankx into them. Sizing them from coefn made every replicate fit fail on a
+    # rank-deficient model (all n replicates logged "was not successful" and the
+    # strap vectors came back empty).
+    mres = ModelResult(false, nothing, fill(NaN, thetalength(lmm)), NaN, fill(NaN, lmm.rankx), nothing, fill(NaN, lmm.rankx, lmm.rankx), fill(NaN, lmm.rankx), nothing, false)
     lmmb = LMM(lmm.model, lmm.f, lmm.modstr, lmm.covstr, lmm.data, LMMDataViews(lmm.dv.xv, deepcopy(lmm.dv.yv)), lmm.nfixed, lmm.rankx, lmm.pivotvec, mres, lmm.maxvcbl, lmm.wts, Vector{LMMLogMsg}(undef, 0))
 
-    vi   = findall(x-> x == :var, lmm.covstr.ct)
-    tlmm = theta_(lmm) .^ 2
-    ll   = quantile(FDist(1, 1), 1/n)
-    ul   = quantile(FDist(1, 1), 1 - 1/n)
     dist = Vector{FullNormal}(undef, nblocks(lmm))
     make_dist_vec!(dist, lmm)
 
@@ -333,13 +366,14 @@ function dbootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
     for i = 1:n
         fit_lmm!(lmmb, init, dist, rng)
         #Fill vector for step I
-        tv[i]  = theta(lmmb)
+        tv[i]  = copy(theta(lmmb))
 
-        check_lmm!(rml, log, lmmb, tlmm, tv[i], vi, i, ll, ul)
+        check_lmm!(rml, log, lmmb, i)
         lmmb.result.fit = false
         if verbose next!(p) end
     end
 
+    boundary_report!(log, lmm, [getindex.(tv, j) for j = 1:lmm.covstr.tl], length(tv))
     if length(rml) > 0
         deleteat!(tv, rml)
         lmmlog!(log, 1, LMMLogMsg(:WARN, "Step I: Some variance results ($(length(rml))) was deleted."))
@@ -361,11 +395,13 @@ function dbootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
     m   = Vector{T}(undef, lmm.maxvcbl)                 # means vector
     Vt  = Matrix{T}(undef, lmm.maxvcbl, lmm.maxvcbl)
     V   = view(Vt, 1:length(m), 1:length(m))
-    ll   = quantile(FDist(1, 1), 1/n)
-    ul   = quantile(FDist(1, 1), 1 - 1/n)
 
-    # For step II use paren model coefficients
-    beta  = coef(lmm)
+    # For step II use parent model coefficients. `result.beta`, not `coef(lmm)`:
+    # the latter is the full coefficient vector of length `coefn` with zeros in
+    # the positions dropped by the rank reduction, while `dv.xv[j]` has `rankx`
+    # columns. On a rank-deficient model the mismatch produced a DomainError
+    # inside the fit; `bootstrap_` was already correct via make_dist_vec!.
+    beta  = lmm.result.beta
     for i = 1:n
         # Use theta from step I
         theta = tv[i]
@@ -383,10 +419,16 @@ function dbootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
         # fit
         fit!(lmmb; init = init, hes = false)
         # Save results for step II
-        bv2[i] = coef(lmmb)
-        vv2[i] = stderror(lmmb)
+        # coef_/stderror_ (reduced, length rankx), to match what bootstrap_
+        # stores; coef/stderror are the full-length vectors and would make the
+        # two paths fill BootstrapResult with different conventions.
+        # copy: coef_/stderror_ return the live result vectors, so storing them
+        # directly would make every element of bv2 alias the same buffer and
+        # leave the whole strap sample equal to the last replicate.
+        bv2[i] = copy(coef_(lmmb))
+        vv2[i] = copy(stderror_(lmmb))
 
-        check_lmm!(rml, log, lmmb, tlmm, theta_(lmmb), vi, i, ll, ul)
+        check_lmm!(rml, log, lmmb, i)
         lmmb.result.fit = false
         if verbose next!(p) end
     end
@@ -404,9 +446,15 @@ function dbootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
     for j = 1:thetalength(lmm)
         tvr[j] = getindex.(tv, j) # theta from step I
     end
+    # same convention as bootstrap_: full coefficient layout, NaN where the rank
+    # reduction dropped a column
     for j = 1:coefn(lmm)
-        vvr[j] = getindex.(vv2, j) # coef-var from step II
-        bvr[j] = getindex.(bv2, j) # beta from step II
+        vvr[j] = fill(NaN, length(vv2))
+        bvr[j] = fill(NaN, length(bv2))
+    end
+    for j = 1:lmm.rankx
+        vvr[lmm.pivotvec[j]] = getindex.(vv2, j) # coef-var from step II
+        bvr[lmm.pivotvec[j]] = getindex.(bv2, j) # beta from step II
     end
     
     BootstrapResult(lmm, coefnames(lmm), coef(lmm), stderror(lmm), theta(lmm), bvr, vvr, tvr, rml, deln, log)

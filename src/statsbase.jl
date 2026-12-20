@@ -10,13 +10,13 @@ StatsBase.islinear(model::LMM) = true
 
 Confidece interval for coefficients.
 
-ddf = :satter/:residual
+ddf = :satter/:contain/:residual/:kr
 
 ```math
 CI_{U/L} = β ± SE * t_{ddf, 1-α/2}
 ```
 
-See also: [`dof_satter`](@ref), [`dof_residual`](@ref)
+See also: [`dof_satter`](@ref), [`dof_contain`](@ref), [`dof_kr`](@ref), [`dof_residual`](@ref)
 """
 function StatsBase.confint(lmm::LMM{T}; level::Real=0.95, ddf::Symbol = :satter) where T
     isfitted(lmm) || error("Model not fitted")
@@ -25,15 +25,19 @@ function StatsBase.confint(lmm::LMM{T}; level::Real=0.95, ddf::Symbol = :satter)
         ddfv = dof_satter(lmm)
     elseif ddf == :contain
         ddfv = dof_contain(lmm)
+    elseif ddf == :kr
+        ddfv = dof_kr(lmm)
     elseif ddf == :residual
         ddfv = fill!(Vector{Float64}(undef, coefn(lmm)), dof_residual(lmm))
     else
-        throw(ArgumentError("unknown ddf type, allowed: :satter, :contain, :residual (got $ddf)"))
+        throw(ArgumentError("unknown ddf type, allowed: :satter, :contain, :residual, :kr (got $ddf)"))
     end
+    se = ddf == :kr ? sqrt.(diag(vcov_kr(lmm))) : lmm.result.se
     cis = fill((NaN, NaN), coefn(lmm))
     for i = 1:lmm.rankx
         #ERROR: ArgumentError: TDist: the condition ν > zero(ν) is not satisfied
-        d = lmm.result.se[i] * quantile(TDist(ddfv[lmm.pivotvec[i]]), 1.0 - alpha / 2)
+        sei = ddf == :kr ? se[lmm.pivotvec[i]] : se[i]
+        d = sei * quantile(TDist(ddfv[lmm.pivotvec[i]]), 1.0 - alpha / 2)
         cis[lmm.pivotvec[i]] = (lmm.result.beta[i] - d, lmm.result.beta[i] + d)
     end
     cis
@@ -61,12 +65,17 @@ function StatsBase.confint(lmm::LMM{T}, i::Int; level::Real=0.95, ddf::Symbol = 
         ddfv = dof_satter(lmm, i)
     elseif ddf == :contain
         ddfv = dof_contain(lmm, i)
+    elseif ddf == :kr
+        ddfv = dof_kr(lmm, i)
     elseif ddf == :residual
         ddfv = dof_residual(lmm)
+    else
+        throw(ArgumentError("unknown ddf type, allowed: :satter, :contain, :residual, :kr (got $ddf)"))
     end
 
+    se = ddf == :kr ? sqrt(diag(vcov_kr(lmm))[i]) : lmm.result.se[ind]
     #ERROR: ArgumentError: TDist: the condition ν > zero(ν) is not satisfied
-    d = lmm.result.se[ind] * quantile(TDist(ddfv), 1.0 - alpha / 2)
+    d = se * quantile(TDist(ddfv), 1.0 - alpha / 2)
     (lmm.result.beta[ind] - d, lmm.result.beta[ind] + d)
 
 end
@@ -227,8 +236,13 @@ Standard error.
 Parameters dropped by the rank reduction carry `NaN`, because a redundant
 parameter has no standard error. The matching entry of [`coef`](@ref) is `0.0`
 by convention.
+
+If the covariance Hessian has a near-null direction, the model log identifies
+the dominant covariance parameter or parameter combination. With a model fitted
+using `fit!(lmm; hes = false)`, the Hessian is computed on demand at this call.
 """
 function StatsBase.stderror(lmm::LMM{T}) where T
+    isfitted(lmm) && _log_unidentified!(msg -> lmmlog!(lmm, 1, msg), lmm)
     cn = coefn(lmm) 
     if cn == lmm.rankx
         return copy(stderror_(lmm))
@@ -277,22 +291,48 @@ Return X'X.
 StatsBase.crossmodelmatrix(lmm::LMM) = (x = modelmatrix(lmm); Symmetric(x' * x))
 
 """
-    coeftable(lmm::LMM)
+    coeftable(lmm::LMM; ddf::Symbol = :z)
 
-Return coefficients table.
+Return a coefficients table. With the default `ddf = :z`, report the normal
+approximation. With `ddf = :satter`, `:contain`, `:residual` or `:kr`, report
+the corresponding degrees of freedom and use the t distribution.
+Kenward–Roger uses the covariance from [`vcov_kr`](@ref).
 """
-function StatsBase.coeftable(lmm::LMM)
+function StatsBase.coeftable(lmm::LMM; ddf::Symbol = :z)
     co = coef(lmm)
     se = stderror!(similar(co), lmm)
-    z  = co ./ se
-    pvalue = ccdf.(Chisq(1), abs2.(z))
+    statistic = co ./ se
     names = coefnames(lmm)
     if !isa(names, AbstractVector) names = [names] end
+    if ddf == :z
+        pvalue = ccdf.(Chisq(1), abs2.(statistic))
+        return CoefTable(
+            hcat(co, se, statistic, pvalue),
+            ["Coef.", "Std. Error", "z", "Pr(>|z|)"],
+            names,
+            4,
+            3,
+        )
+    elseif ddf == :satter
+        df = dof_satter(lmm)
+    elseif ddf == :contain
+        df = dof_contain(lmm)
+    elseif ddf == :kr
+        df = dof_kr(lmm)
+        se = sqrt.(diag(vcov_kr(lmm)))
+        statistic = co ./ se
+    elseif ddf == :residual
+        df = fill(dof_residual(lmm), coefn(lmm))
+    else
+        throw(ArgumentError("unknown ddf type, allowed: :z, :satter, :contain, :residual, :kr (got $ddf)"))
+    end
+    pvalue = [isfinite(df[i]) && df[i] > 0 ?
+        2 * ccdf(TDist(df[i]), abs(statistic[i])) : NaN for i in eachindex(statistic)]
     return CoefTable(
-        hcat(co, se, z, pvalue),
-        ["Coef.", "Std. Error", "z", "Pr(>|z|)"],
+        hcat(co, se, statistic, df, pvalue),
+        ["Coef.", "Std. Error", "t", "DF", "Pr(>|t|)"],
         names,
-        4,
+        5,
         3,
     )
 end

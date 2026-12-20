@@ -1,338 +1,134 @@
 # Validation
 
-Validation provided with 3 sections:
-* REML validation for public datasets with Metida & SPSS
-* Parameters validation for public datasets Metida & SPSS & MixedModels
-* Validation with bioequivalence datasets with Metida & SPSS
+Validation answers one question: do Metida's numbers agree with an outside
+reference. This is what separates it from the functional tests
+(`test/runtests.jl`), which check that the API does what it says and compare
+against Metida's own values.
 
-To run validation:
+The full programme registry is [`docs/validation/REGISTRY.md`](https://github.com/PharmCat/Metida.jl/blob/master/docs/validation/REGISTRY.md);
+this page only tells you how to run validation and read its results. The
+name-by-name answer to "where is this checked, and against what" is the
+[Traceability](traceability.md) page.
 
-```
-using Metida; include(joinpath(dirname(pathof(Metida)), "..", "test", "validation.jl"))
-```
+## Categories
 
-## Section 1: REML validation for public datasets Metida & SPSS
+Validation has three categories, differing by reference and task:
 
-#### REML result table
+| Category | Runner file | Reference | Scope |
+|---|---|---|---|
+| `mm` | `docs/validation/validation_mm.jl` | MixedModels.jl, computed live in the same run, and SPSS | REML and fixed/random parameters for public datasets |
+| `be` | `docs/validation/validation_be.jl` | SPSS, and Schütz et al. 2020 for the intervals | bioequivalence datasets |
+| `spss` | `docs/validation/validation_spss.jl` | SPSS | covariance-parameter inference |
 
-| Model  | DataSet |Used cov. types | REML  Metida | REML SPSS|
-|--------|--------|--------|--------|-------|
-| 1 | sleepstudy.csv | SI/SI | 1729.4925602367025 | 1729.492560 |
-| 2 | sleepstudy.csv | CS/SI | 1904.3265170722132 | 1904.327 |
-| 3 | sleepstudy.csv | CSH/SI | 1772.0953251997046 | 1772.095 |
-| 4 | sleepstudy.csv | ARH/SI | 1730.1895427398322 | 1730.189543 |
-| 5 | Pastes.csv | SI,SI/SI | 246.99074585348623 | 246.990746 |
-| 6 | Pastes.csv | ARMA/SI | 246.81895071012508 | 246.818951 |
-| 7 | Penicillin.csv | SI,SI/SI | 330.86058899109184 | 330.860589 |
-| 8 | RepeatedPulse.csv | SI/AR | 453.3395435627574 | 453.339544 |
-| 9 | RepeatedPulse.csv | 0/AR | 471.85107712169827 | 471.851077 |
-| 10 | RepeatedPulse.csv | AR/SI | 453.3395560121246 | 453.339555 |
+In the `mm` category the MixedModels.jl comparison is live: both packages fit
+the same model in the same run, so there is no constant to go stale. Where a
+covariance structure cannot be written in MixedModels.jl (`CS`, `CSH`, `ARH`,
+`ARMA`, `AR`), the reference is SPSS.
 
-#### sleepstudy.csv
+Evidence sources: external numbers (SPSS, SAS, MixedModels.jl, publications)
+live in `test/references` — the single dictionary of reference values; they
+are external anchors and are not adjusted to Metida's output.
 
-##### Model 1
+## Running validation
 
-```
-lmm = LMM(@formula(Reaction~Days), df;
-  random = VarEffect(@covstr(1|Subject), SI),
-  )
-  fit!(lmm)
-```
+From the repository root, with the `docs` project:
 
-SPSS:
-```
-MIXED Reaction BY Days
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=Days | SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=INTERCEPT | SUBJECT(Subject) COVTYPE(ID).
-```
-##### Model 2
-
-```
-lmm = LMM(@formula(Reaction~1), df;
-  random = VarEffect(Metida.@covstr(Days|Subject), CS),
-  )
-  fit!(lmm)
+```bash
+julia --project=docs docs/validation/validation.jl mm     # category mm
+julia --project=docs docs/validation/validation.jl be      # category be
+julia --project=docs docs/validation/validation.jl spss    # category spss
+julia --project=docs docs/validation/validation.jl all     # all categories
 ```
 
-SPSS:
-```
-MIXED Reaction BY Days
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=INTERCEPT | SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=Days | SUBJECT(Subject) COVTYPE(CS).
-```
+A standalone BE run prints detailed ASCII tables by default. Set
+`METIDA_BE_VERBOSE=false` to suppress that diagnostic output without changing
+the checks or the resulting `dftable` and `citable`. The full report uses this
+mode and renders both result tables as LaTeX instead of embedding their ASCII
+representation in the executive summary.
 
-##### Model 3
+The full validation report (package tests plus the woven report and the
+acceptance verdict) is built by:
 
-```
-lmm = LMM(@formula(Reaction~1), df;
-  random = VarEffect(@covstr(Days|Subject), CSH)
-  )
-  fit!(lmm)
+```bash
+julia --project=docs docs/validation/make_validation_report.jl md
 ```
 
-SPSS:
-```
-MIXED Reaction BY Days
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=INTERCEPT | SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=Days | SUBJECT(Subject) COVTYPE(CSH).
-```
+## PDF report
 
-##### Model 4
+The main document is generated directly by Weave and XeLaTeX. Pandoc is used
+only to convert the generated traceability matrix to LaTeX.
+The local `docs/validation/md2pdf.tpl` template uses DejaVu fonts and Latin
+Modern Math. PDF preflight checks all required fonts and LaTeX files; the
+corresponding TinyTeX packages are `microtype`, `listings`, `upquote`,
+`unicode-math`, `dejavu`, `booktabs`, `pdflscape`, `tools`, and `seqsplit`.
+With the user installation under `~/.local/bin`, run:
 
-```
-lmm = LMM(@formula(Reaction~1), df;
-  random = VarEffect(@covstr(Days|Subject), ARH)
-  )
-   fit!(lmm)
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+METIDA_VALIDATION_OUT=docs/validation/output/pdf \
+  julia --project=docs docs/validation/make_validation_report.jl pdf
 ```
 
-SPSS:
-```
-MIXED Reaction BY Days
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=INTERCEPT | SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=Days | SUBJECT(Subject) COVTYPE(ARH1).
-```
+The separate output directory preserves the accepted Markdown report.
+The `.tex` and `.log` files remain next to the PDF for diagnostics.
 
-#### pastes.csv
+All output — report, logs, journals, traceability matrix — is written to
+`docs/validation/output` and is not committed.
 
-##### Model 5
+The traceability matrix for the manual is generated separately:
 
-```
-lmm =  LMM(@formula(strength~1), df;
-random = [VarEffect(@covstr(1|batch), SI),  VarEffect(@covstr(1|batch & cask), SI)]
-)
-fit!(lmm)
+```bash
+julia --project=docs docs/validation/traceability.jl --write
 ```
 
-SPSS:
-```
-MIXED strength
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=| SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=INTERCEPT | SUBJECT(batch) COVTYPE(ID)
-  /RANDOM=INTERCEPT | SUBJECT(cask * batch) COVTYPE(ID).
-```
+## PDF presentation audit
 
-##### Model 6
+`ACCEPTED` is a statistical and execution verdict, not a certificate of readable
+layout. Before accepting a PDF for release, inspect both `validation_report.tex`
+and `validation_report.log` in addition to the TSV journals:
 
-```
-lmm =  LMM(@formula(strength~1), df;
-random = VarEffect(Metida.@covstr(cask|batch),  ARMA),
-)
-fit!(lmm)
-```
+* the verdict and all seven required scenarios agree with
+  `validation_acceptance.tsv`, and `validation_divergences.tsv` contains only
+  its header when there are no divergences;
+* there are no `Missing character`, `Undefined control sequence`, invalid math
+  mode messages, raw Markdown table separators, or unbalanced `landscape`
+  environments;
+* every `Overfull \hbox` is reviewed; anything wider than 20 pt is a release
+  blocker rather than acceptable noise;
+* all pages are reviewed on a contact sheet, with full-size checks of the
+  executive summary, wide tables, model cards, Cyrillic text, and page breaks.
 
-SPSS:
-```
-MIXED strength by cask
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=| SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=cask | SUBJECT(batch) COVTYPE(ARMA11).
-```
+These presentation checks are a release audit, not another numerical reference.
+The strict driver checks execution and the acceptance verdict; it does not
+replace visual inspection.
 
-#### penicillin.csv
+## Strict and non-strict runs
 
-##### Model 7
+By default the report driver is strict: a negative acceptance verdict stops
+the build with an error. Setting `VALIDATION_STRICT=false` suppresses the stop
+and leaves the report on disk for analysis:
 
-```
-lmm =  LMM(@formula(diameter ~ 1), df;
-random = [VarEffect(@covstr(1|plate), SI), VarEffect(@covstr(1|sample), SI)]
-)
-fit!(lmm)
+```bash
+VALIDATION_STRICT=false julia --project=docs docs/validation/make_validation_report.jl md
 ```
 
-SPSS:
-```
-MIXED diameter
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=| SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=INTERCEPT | SUBJECT(plate) COVTYPE(ID)
-  /RANDOM=INTERCEPT | SUBJECT(sample) COVTYPE(ID).
-```
+Journals are written either way; the variable only affects whether a negative
+verdict is fatal.
 
-#### RepeatedPulse.csv
+## Reading the results
 
-##### Model 8
+A `@test_broken` result marks a known, registered defect: the check fails
+today and that is expected. It must not be counted against the package, but
+an unexpected *pass* of a broken test means the underlying defect was fixed
+and the registry entry needs to be reviewed.
 
-```
-sort!(df, :Day)
-lmm =  LMM(@formula(Pulse~1), df;
-random =  VarEffect(Metida.@covstr(Time|Time),  SI),
-repeated =  VarEffect(Metida.@covstr(Day|Time),  AR),
-)
-fit!(lmm)
-```
+Infrastructure errors are a different thing: a missing runner file, a chunk
+exception, or a failed category run. They say nothing about the numbers —
+they mean the validation contour itself did not execute, and the verdict is
+negative until the contour runs.
 
-SPSS:
-```
-MIXED Pulse BY Day Time
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=| SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=Time | SUBJECT(Time) COVTYPE(ID)
-  /REPEATED = Day | SUBJCET(Time) COVTYPE(AR1).
-```
-
-##### Model 9
-
-```
-sort!(df, :Day)
-lmm =  LMM(@formula(Pulse~1), df;
-repeated = VarEffect(Metida.@covstr(Day|Time),  AR),
-)
- fit!(lmm)
-```
-
-SPSS:
-```
-MIXED Pulse BY Day Time
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=| SSTYPE(3)
-  /METHOD=REML
-  /REPEATED = Day | SUBJCET(Time) COVTYPE(AR1).
-```
-
-##### Model 10
-
-```
-sort!(df, :Day)
-lmm =  LMM(@formula(Pulse~1), df;
-random =  VarEffect(Metida.@covstr(Day|Time),  AR),
-)
- fit!(lmm)
-```
-
-SPSS:
-```
-MIXED Pulse BY Day Time
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=| SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=Day | SUBJECT(Time) COVTYPE(AR1).
-```
-
-## Section 2: Parameters validation for public datasets Metida & SPSS & MixedModels
-
-##### Model 7
-Metida:
-```
-lmm = LMM(@formula(diameter ~ 1), df;
-random = [VarEffect(@covstr(1|plate), SI), VarEffect(@covstr(1|sample), SI)]
-)
-fit!(lmm)
-```
-
-MixedModels:
-```
-fm = @formula(diameter ~ 1 + (1|plate) + (1|sample))
-mm  = fit(MixedModel, fm, df, REML=true)
-```
-
-SPSS:
-```
-MIXED diameter
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=| SSTYPE(3)
-  /METHOD=REML
-  /EMMEANS=TABLES(OVERALL)
-  /RANDOM=INTERCEPT | SUBJECT(plate) COVTYPE(ID)
-  /RANDOM=INTERCEPT | SUBJECT(sample) COVTYPE(ID).
-```
-
-| Model | Parameter  | Value Metida | Value MM | Value SPSS |
-|--------|--------|--------|--------|-------|
-| 7 | (Intercept) estimate | 22.9722 | 22.9722 | 22.972 |
-| 7 | (Intercept) SE | 0.808573 | 0.808572 | 0.809 |
-| 7 | plate   σ² | 0.716908 | 0.716908 | 0.716908 |
-| 7 | sample   σ² | 3.73092 | 3.730901 | 3.730918 |
-| 7 | Residual   σ² | 0.302415 | 0.302416 | 0.302415 |
-
-## Section 3: Validation with bioequivalence datasets with Metida & SPSS
-
-#### Model BE-B
-
-```
-lmm =  LMM(@formula(lnpk~sequence+period+treatment), dfrds;
-random =  VarEffect(Metida.@covstr(1|subject),  SI),
-)
-fit!(lmm)
-```
-
-#### Model BE-C
-
-```
-lmm =  LMM(@formula(lnpk~sequence+period+treatment), dfrds;
-    random =  VarEffect(Metida.@covstr(treatment|subject),  CSH),
-    repeated =  VarEffect(Metida.@covstr(treatment|subject),  DIAG),
-    )
-     fit!(lmm)
-```
-
-#### Typical SPSS code
-
-```
-MIXED lnpk BY period sequence treatment subject
-  /CRITERIA=DFMETHOD(SATTERTHWAITE) CIN(95) MXITER(100) MXSTEP(10) SCORING(1)
-    SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.000001, ABSOLUTE)
-  /FIXED=period sequence treatment | SSTYPE(3)
-  /METHOD=REML
-  /RANDOM= subject(sequence) | COVTYPE(ID)
-  /EMMEANS=TABLES(treatment) COMPARE REFCAT(FIRST) ADJ(LSD).
-
-MIXED lnpk BY period treatment sequence subject
-  /CRITERIA=CIN(90) MXITER(200) MXSTEP(20) SCORING(2) SINGULAR(0.000000000001) HCONVERGE(0,
-    RELATIVE) LCONVERGE(0.0000000000001, RELATIVE) PCONVERGE(0, RELATIVE)
-  /FIXED=period treatment sequence | SSTYPE(3)
-  /METHOD=REML
-  /RANDOM=treatment | SUBJECT(subject) COVTYPE(CSH)
-  /REPEATED=treatment | SUBJECT(subject*period) COVTYPE(DIAG)
-  /EMMEANS=TABLES(treatment) COMPARE REFCAT(FIRST) ADJ(LSD).
-```
-#### Results
-
-```@example lmmexample
-using Metida; # hide
-include(joinpath(dirname(pathof(Metida)), "..", "test", "validation_init.jl")); # hide
-include(joinpath(dirname(pathof(Metida)), "..", "test", "validation_s3.jl"))
-```
-Full SPSS code provided in validation folder ([here](https://github.com/PharmCat/Metida.jl/blob/master/validation/spssrdscode.sps.txt)).
-
-SPSS [output](https://github.com/PharmCat/Metida.jl/blob/master/validation/RDS-OUTPUT.docx) in DOCX format.
-
-Validation dataset available [here](https://link.springer.com/article/10.1208%2Fs12248-020-0427-6), [12248_2020_427_MOESM2_ESM.xls](https://static-content.springer.com/esm/art%3A10.1208%2Fs12248-020-0427-6/MediaObjects/12248_2020_427_MOESM2_ESM.xls).
-
-#### Validation report
-
-Validation and report can be done on local machine with Weave.jl and Pandoc.
-
-```julia
-using Weave, Metida
-weave(joinpath(dirname(pathof(Metida)), "..", "test", "validation_report.jmd");
-doctype = "pandoc2pdf",
-out_path = :pwd,
-pandoc_options=["--toc", "-V colorlinks=true" , "-V linkcolor=blue", "-V urlcolor=red", "-V toccolor=gray"])
-```   
-
-Report will be saved in Julia working directory. For your own purpose you can edit validation_report.jmd template.
+Note on SPSS evidence: a `.sps` syntax file in the repository records the
+commands that were submitted; by itself it is not proof of an executed SPSS
+run. Quoted SPSS numbers are accepted only together with the corresponding
+output (as done for the bioequivalence datasets, where the output document is
+kept alongside the syntax).

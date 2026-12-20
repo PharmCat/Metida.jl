@@ -22,6 +22,7 @@ makedocs(
         "Multiple imputation" => "mi.md",
         "Benchmark" => "bench.md",
         "Validation" => "validation.md",
+        "Traceability" => "traceability.md",
         "API" => "api.md",
         "Citation & Reference" => "ref.md",
     ],

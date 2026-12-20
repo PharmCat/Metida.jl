@@ -1,0 +1,1061 @@
+# regressions.jl
+#
+# Defect registry for Metida.jl.
+#
+#   * "Regression guards"  - defects already fixed; plain @test so a relapse fails CI.
+#   * "Known defects"      - defects confirmed to be live; @test_broken so that an
+#                            unexpected pass is the signal to promote the assertion.
+#   * "Static source checks" - lint-style guards for defects that cannot be reached
+#                            through the public API without contrived input.
+#
+# Included from runtests.jl AFTER test.jl, so the datasets loaded by testdata.jl
+# (df0, df1, dfrdsfda, ...) are already in scope.
+
+using ForwardDiff          # a Metida dependency, available in the test environment
+# `std` is taken from StatsBase, which re-exports it, and not from Statistics:
+# Statistics is neither a Metida dependency nor a test extra, so `using
+# Statistics` made `Pkg.test("Metida")` fail from a clean environment with
+# "Package Statistics not found in current path". It passed here only because a
+# development environment has it transitively.
+using StatsBase: std       # for the bootstrap bookkeeping guard
+
+################################################################################
+#                                  helpers
+################################################################################
+
+# Reference model used throughout: df0, DIAG random effect by formulation|subject.
+_refmodel() = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+    random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+
+# Rank-deficient model: 82 fixed-effect columns reduced to 81.
+_rdmodel() = Metida.LMM(@formula(lnpk ~ sequence + period + treatment + subject), dfrdsfda;
+    random = Metida.VarEffect(Metida.@covstr(treatment | subject), Metida.DIAG))
+
+# Central-difference Hessian of an arbitrary scalar objective; used as an
+# independent reference, deliberately NOT reusing Metida's own implementation.
+function _fd_hessian(f, x)
+    n = length(x)
+    H = Matrix{Float64}(undef, n, n)
+    g(v) = begin
+        gr = similar(v)
+        for i in eachindex(v)
+            h  = max(abs(v[i]), 1.0) * cbrt(eps())
+            xp = copy(v); xp[i] += h
+            xm = copy(v); xm[i] -= h
+            gr[i] = (f(xp) - f(xm)) / (2h)
+        end
+        gr
+    end
+    for i in 1:n
+        h  = max(abs(x[i]), 1.0) * sqrt(sqrt(eps()))
+        xp = copy(x); xp[i] += h
+        xm = copy(x); xm[i] -= h
+        H[:, i] .= (g(xp) .- g(xm)) ./ (2h)
+    end
+    (H .+ H') ./ 2
+end
+
+# Brute-force partition join, used as the oracle for the union-find implementation.
+function _bruteforce_cross(d1, d2, n::Int)
+    lab = collect(1:n)
+    changed = true
+    while changed
+        changed = false
+        for d in (d1, d2), v in values(d)
+            isempty(v) && continue
+            mn = minimum(lab[r] for r in v)
+            for r in v
+                if lab[r] != mn
+                    lab[r] = mn
+                    changed = true
+                end
+            end
+        end
+    end
+    groups = Dict{Int, Vector{Int}}()
+    for r in 1:n
+        push!(get!(() -> Int[], groups, lab[r]), r)
+    end
+    sort!(collect(values(groups)); by = first)
+end
+
+# Каталог исходников. `pathof` возвращает `nothing`, когда Metida включена в
+# Main через include, а не загружена как пакет, и тогда падали все проверки,
+# читающие исходник. Запасной путь берется от самого файла проверок: test/ и
+# src/ лежат рядом при любом способе запуска.
+const _SRCDIR = let p = pathof(Metida)
+    isnothing(p) ? normpath(joinpath(@__DIR__, "..", "src")) : dirname(p)
+end
+
+_srcfile(name) = read(joinpath(_SRCDIR, name), String)
+
+# Every source file of the package, so a lint-style check cannot be defeated by
+# moving the offending call into a file the check does not list.
+_srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
+
+################################################################################
+@testset "  Regression guards (fixed defects)                        " begin
+################################################################################
+
+    # ------------------------------------------------------------------ H10 --
+    # lmm.result.h must be the Hessian of the PROFILED criterion (β concentrated
+    # out), not of the criterion at a frozen β. The two differ by
+    # H_θβ H_ββ⁻¹ H_βθ. Measured magnitude of that correction, ‖corr‖/‖H‖:
+    #
+    #   df0  DIAG(formulation|subject)   1.4e-22   ΔDF  0        (V diagonal within
+    #   ftdf CSH 40x10                   2.8e-22   ΔDF  0         subject ⇒ term ≡ 0)
+    #   df0  CSH/DIAG                    0.564     ΔDF -0.0009
+    #   df1  CSH/DIAG (unbalanced)       0.266     ΔDF -0.279    ← discriminating
+    #
+    # df1 is therefore the model that can tell the two Hessians apart.
+    @testset "    H10: result.h is the profiled Hessian" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        θ   = copy(Metida.theta(lmm))
+        fprof(x) = Metida.reml_sweep_β(lmm, lmm.dv, x)[1]
+        @test !isnothing(lmm.result.h)
+        @test isapprox(Matrix(lmm.result.h), _fd_hessian(fprof, θ); rtol = 1e-3)
+
+        # Discriminating model: profiled 3.70261, frozen-β 3.98110.
+        linc = Metida.LMM(@formula(var ~ sequence + period + formulation), df1;
+            random   = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.CSH),
+            repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(linc; hes = false)
+        d = Metida.dof_satter(linc, 6)
+        @test d ≈ 3.702612265174825 atol = 1e-4        # profiled
+        @test !isapprox(d, 3.981102548214154; atol = 1e-2)   # frozen-β value
+    end
+
+    # ------------------------------------------------------------------ M18 --
+    # dof must count estimated parameters: rank(X) + number of covariance
+    # parameters. Using the number of model TERMS also corrupted bic/aicc/caic.
+    @testset "    M18: dof uses rank(X), not the term count" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        @test Metida.dof(lmm) == lmm.rankx + Metida.thetalength(lmm)
+        @test Metida.dof(lmm) != lmm.nfixed + Metida.thetalength(lmm)
+        # AIC is independent of the defect and anchors the others.
+        @test Metida.aic(lmm) ≈ Metida.m2logreml(lmm) + 2 * Metida.thetalength(lmm) atol = 1e-8
+    end
+
+    # ------------------------------------------------------------------- M8 --
+    # fit(LMM, f, data; kwargs...) must forward LMM-construction keywords to the
+    # constructor; previously they went to fit! and `wts` was silently dropped.
+    @testset "    M8: fit(LMM, ...) forwards wts to the constructor" begin
+        lw = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG),
+            wts = "wts")
+        Metida.fit!(lw)
+        lc = Metida.fit(Metida.LMM, @formula(var ~ sequence + period + formulation), df0;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG),
+            wts = "wts")
+        @test Metida.m2logreml(lc) ≈ Metida.m2logreml(lw) atol = 1e-8
+        @test Metida.m2logreml(lc) ≈ 17.823729 atol = 1e-6
+    end
+
+    # ------------------------------------------------------------------ M16 --
+    # Refitting must invalidate the cached ∂C/∂θ, otherwise dof_satter returns
+    # values computed for the previous fit.
+    @testset "    M16: refit invalidates the gradient cache" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        @test isnothing(lmm.result.grc)
+        Metida.dof_satter(lmm, 1)
+        @test !isnothing(lmm.result.grc)
+        Metida.fit!(lmm)
+        @test isnothing(lmm.result.grc)
+    end
+
+    # ------------------------------------------------------------------- L1 --
+    # `aifirst = true` was compared with == instead of being assigned, so the
+    # Boolean form silently did nothing.
+    @testset "    L1: aifirst = true performs the AI pre-step" begin
+        lb = _refmodel(); Metida.fit!(lb)
+        lai = _refmodel(); Metida.fit!(lai; aifirst = :ai)
+        lt = _refmodel(); Metida.fit!(lt; aifirst = true)
+        @test Metida.msgnum(lai.log) > Metida.msgnum(lb.log)
+        @test Metida.msgnum(lt.log) == Metida.msgnum(lai.log)
+        @test Metida.m2logreml(lt) ≈ Metida.m2logreml(lb) atol = 1e-6
+    end
+
+    # ------------------------------------------------------------------ L17 --
+    # confint(br, i; delrml = true) called a non-existent `deleteat` (no bang).
+    @testset "    L17: bootstrap confint with delrml = true" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        br  = Metida.bootstrap(lmm; n = 20, verbose = false, rng = StableRNG(7))
+        ci  = Metida.confint(br, 1; delrml = true)
+        @test length(ci) == 2
+        @test ci[1] < ci[2]
+    end
+
+    # ------------------------------------------------------------------ M12 --
+    # initvar must return the OLS estimate and residual variance.
+    @testset "    M12: initvar matches OLS" begin
+        rng = StableRNG(11)
+        X = rand(rng, 30, 5); y = rand(rng, 30)
+        v, b = Metida.initvar(y, X)
+        bols = X \ y
+        r    = y .- X * bols
+        @test b ≈ bols atol = 1e-10
+        @test v ≈ dot(r, r) / (30 - 5) atol = 1e-10
+        @test isfinite(v)
+    end
+
+    # ------------------------------------------------------------------- H1 --
+    # Union-find join of two observation partitions, against a brute-force oracle.
+    # The previous implementation deleted Dict entries while iterating and never
+    # reached a fixed point, so blocks could be split where correlation exists.
+    @testset "    H1: subjcrossdicts equals the brute-force join" begin
+        rng = StableRNG(1234)
+        ok  = true
+        for _ in 1:200
+            n  = 40
+            g1 = rand(rng, 1:5, n); g2 = rand(rng, 1:5, n)
+            d1 = Dict{Int, Vector{Int}}(); d2 = Dict{Int, Vector{Int}}()
+            for r in 1:n
+                push!(get!(() -> Int[], d1, g1[r]), r)
+                push!(get!(() -> Int[], d2, g2[r]), r)
+            end
+            got = sort!(collect(values(Metida.subjcrossdicts(d1, d2, n))); by = first)
+            exp = _bruteforce_cross(d1, d2, n)
+            ok &= (got == exp)
+            ok &= all(issorted, got)                    # data order inside a block
+            ok &= (sort!(vcat(got...)) == collect(1:n)) # exact partition
+        end
+        @test ok
+    end
+
+    # ------------------------------------------------------------------ M20 --
+    # Rank deficiency across the whole API: vectorised dof_satter, the scalar
+    # method, contrast and rand. See details.md §18 for the reporting convention.
+    @testset "    M20: rank-deficient X across the API" begin
+        lrd = _rdmodel(); Metida.fit!(lrd)
+        @test Metida.coefn(lrd) > lrd.rankx          # the model is really deficient
+
+        d = Metida.dof_satter(lrd)                   # vectorised path works
+        @test length(d) == Metida.coefn(lrd)
+        @test count(isnan, d) == Metida.coefn(lrd) - lrd.rankx
+
+        # scalar method: l is built in the reduced space, so dof_satter_ must be
+        # called directly - the public method would pivot a second time
+        @test isfinite(Metida.dof_satter(lrd, lrd.pivotvec[2]))
+        @test Metida.dof_satter(lrd, lrd.pivotvec[2]) ≈ d[lrd.pivotvec[2]] atol = 1e-8
+        # a dropped coefficient has no DF
+        dropped = first(setdiff(1:Metida.coefn(lrd), lrd.pivotvec))
+        @test isnan(Metida.dof_satter(lrd, dropped))
+        # contrast must accept the same width lcontrast produces
+        L = Metida.lcontrast(lrd, 2)
+        @test size(L, 2) == Metida.coefn(lrd)
+        @test (c = Metida.contrast(lrd, L); isfinite(c.f[1]))
+        # rand accepts beta in the reduced space (result.beta) and in the full
+        # layout (coef), and both give the same mean structure
+        @test length(Metida.rand(StableRNG(3), lrd)) == Metida.nobs(lrd)
+        @test Metida.rand(StableRNG(3), lrd, Metida.theta(lrd), Metida.coef(lrd)) ≈
+              Metida.rand(StableRNG(3), lrd, Metida.theta(lrd), lrd.result.beta) atol = 1e-10
+        @test_throws ErrorException Metida.rand(StableRNG(3), lrd,
+                     Metida.theta(lrd), zeros(Metida.coefn(lrd) + 5))
+    end
+
+    # ------------------------------------------- rank-deficiency convention --
+    # Documented convention (details.md §18), matching SPSS MIXED: a redundant
+    # parameter is reported with an estimate of 0.0 and a missing standard
+    # error. NOT the R convention, where both are NA. Guards the asymmetry so it
+    # cannot be "tidied up" into NaN/NaN by mistake.
+    @testset "    Rank deficiency: coef = 0, stderror = NaN" begin
+        lrd = _rdmodel(); Metida.fit!(lrd)
+        nd   = Metida.coefn(lrd) - lrd.rankx
+        @test nd > 0                                        # model really deficient
+        drop = findall(isnan, Metida.stderror(lrd))
+        keep = lrd.pivotvec
+
+        # one NaN standard error per dropped column, and they are exactly the
+        # positions missing from pivotvec
+        @test length(drop) == nd
+        @test sort(vcat(drop, keep)) == collect(1:Metida.coefn(lrd))
+
+        # coef: exactly zero in those positions, finite elsewhere
+        @test all(iszero, Metida.coef(lrd)[drop])
+        @test all(isfinite, Metida.coef(lrd)[keep])
+        @test !any(isnan, Metida.coef(lrd))
+
+        # vcov: NaN in the whole row and column of a dropped parameter,
+        # finite on the estimable block
+        V = Metida.vcov(lrd)
+        @test all(isnan, V[drop, :]) && all(isnan, V[:, drop])
+        @test all(isfinite, V[keep, keep])
+
+        # dof_satter: NaN for dropped, finite for estimable
+        d = Metida.dof_satter(lrd)
+        @test all(isnan, d[drop])
+        @test all(isfinite, d[keep])
+
+        # the documented idiom for filtering estimable coefficients
+        estimable = .!isnan.(Metida.stderror(lrd))
+        @test count(estimable) == lrd.rankx
+        @test all(isfinite, Metida.coef(lrd)[estimable])
+    end
+
+    # ------------------------------------------------------- type stability --
+    # Both the value path (Float64) and the AD path (Dual) must infer concretely;
+    # the failure mode was `return Inf, ...` instead of `T(Inf), ...`.
+    @testset "    Type stability of reml_sweep_β" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        θ   = copy(Metida.theta(lmm))
+        rtF = Base.return_types(Metida.reml_sweep_β,
+                (typeof(lmm), typeof(lmm.dv), Vector{Float64}))[1]
+        @test isconcretetype(rtF)
+        D   = ForwardDiff.Dual{Nothing, Float64, 3}
+        rtD = Base.return_types(Metida.reml_sweep_β,
+                (typeof(lmm), typeof(lmm.dv), Vector{D}))[1]
+        @test isconcretetype(rtD)
+        @test_nowarn @inferred Metida.reml_sweep_β(lmm, lmm.dv, θ)
+    end
+
+    # ------------------------------------------------------------------ M22 --
+    # An unrecognised `ddf` used to leave `df = Vector{Float64}(undef, c)`
+    # untouched, so typeiii reported p-values computed from uninitialised memory
+    # (observed: df = [2.1e-314, 6.9e-310, ...]) while confint threw an
+    # UndefVarError on `ddfv`. Both now validate the keyword.
+    @testset "    M22: ddf keyword is validated" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        @test_throws ArgumentError Metida.typeiii(lmm; ddf = :nonexistent)
+        @test_throws ArgumentError Metida.confint(lmm; ddf = :nonexistent)
+        # the three documented values still work
+        for d in (:satter, :contain, :residual)
+            @test_nowarn Metida.typeiii(lmm; ddf = d)
+            @test_nowarn Metida.confint(lmm; ddf = d)
+        end
+    end
+
+    # ------------------------------------------------------------------ M23 --
+    # dof_satter on a contrast MATRIX whose LCL' has rank 1 went through the
+    # Fai–Cornelius aggregate, where the ν > 2 filter discarded the only term:
+    # E stayed zero and 2E/(E−1) = −0 turned into NaN, while the same
+    # hypothesis passed as a VECTOR returned ν. At rank 1 the aggregate is
+    # identically ν, so the two forms must agree - and typeiii, which builds a
+    # 1×p matrix for every single-column term, must not lose the DF.
+    #
+    # The discriminating model is the boundary one of validation_spss.jl §5:
+    # there ν = 1.654 ≤ 2, which is the only regime where the filter bites. On
+    # a well-behaved model ν ≈ 5.8 and the bug is invisible, so a healthy model
+    # cannot serve as the test.
+    @testset "    M23: rank-1 contrast matrix equals the vector form" begin
+        bnd = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+            random   = Metida.VarEffect(Metida.@covstr(formulation|subject), Metida.CSH),
+            repeated = Metida.VarEffect(Metida.@covstr(formulation|subject), Metida.DIAG))
+        Metida.fit!(bnd; io = IOBuffer())
+        L = Metida.lcontrast(bnd, 4; contrasts = :typeiii)
+        @test size(L, 1) == 1
+        @test rank(L * bnd.result.c * L') == 1
+        dv = Metida.dof_satter(bnd, vec(L))
+        dm = Metida.dof_satter(bnd, L)
+        @test dv < 2.0                      # режим, в котором фильтр срабатывал
+        @test !isnan(dm)
+        @test dm ≈ dv atol = 1e-12
+        @test Metida.typeiii(bnd; contrasts = :typeiii).df[4] ≈ dv atol = 1e-12
+        # и на здоровой модели формы по-прежнему совпадают
+        ok = _refmodel(); Metida.fit!(ok)
+        Lok = Metida.lcontrast(ok, 4; contrasts = :typeiii)
+        @test Metida.dof_satter(ok, Lok) ≈ Metida.dof_satter(ok, vec(Lok)) atol = 1e-12
+    end
+
+    # ------------------------------------------------------------------ M24 --
+    # `estimate` took the standard error as `sqrt(dot(l, vcov(lmm), l))`. On a
+    # model of deficient rank `vcov` is `NaN` along the whole row and column of
+    # the dropped coefficient, and `0 * NaN = NaN`, so the quadratic form came
+    # out `NaN` for EVERY contrast - including one that is zero at that
+    # position and perfectly estimable. `stderror` computes the same quantity
+    # from the reduced `C` and `pivotvec` and returned the right number all
+    # along, so the two public functions disagreed on one model.
+    #
+    # Found through `lsmeans`: a margin reported `estimable = true` with
+    # `SE = NaN`. `estimate` now uses the same reduced form; a nonzero dropped
+    # load additionally requires the contrast to belong to the row space of X.
+    #
+    # The same testset found a second one behind it: with `df = NaN` - which is
+    # what `dof_satter` returns for a dropped coefficient, by its own
+    # documented contract - `estimate` built `TDist(NaN)` and THREW
+    # `DomainError`, in both the single-contrast and the whole-table form. So
+    # `estimate(lmm)` on a rank-deficient model did not return a table at all.
+    # `confint` has guarded this since it was written (its source carries the
+    # same error message as a comment, it fills `(NaN, NaN)` and loops only to
+    # `rankx`); `estimate` never did, because nothing in the suite called it on
+    # such a model.
+    @testset "    M24: estimate agrees with stderror on a rank-deficient model" begin
+        lrd = Metida.LMM(@formula(lnpk ~ sequence + period + treatment + subject),
+                dfrdsfda;
+                random = Metida.VarEffect(Metida.@covstr(treatment|subject), Metida.DIAG))
+        Metida.fit!(lrd; io = IOBuffer())
+        @test Metida.rankx(lrd) < Metida.coefn(lrd)
+        drop = setdiff(1:Metida.coefn(lrd), view(lrd.pivotvec, 1:Metida.rankx(lrd)))
+        @test !isempty(drop)
+        @test any(isnan, Metida.vcov(lrd))              # vcov по-прежнему NaN
+
+        # контраст, не нагруженный на выброшенный столбец
+        l = zeros(Metida.coefn(lrd)); l[1] = 1.0
+        @test all(i -> iszero(l[i]), drop)
+        se = Metida.estimate(lrd, l).se[1]
+        @test !isnan(se)
+        @test se ≈ Metida.stderror(lrd)[1] atol = 1E-12
+        @test Metida.estimate(lrd).se[1] ≈ Metida.stderror(lrd)[1] atol = 1E-12
+
+        # контраст, нагруженный на него, остается NaN: он и правда неоценим
+        lbad = zeros(Metida.coefn(lrd)); lbad[drop[1]] = 1.0
+        ebad = Metida.estimate(lrd, lbad)          # раньше бросало DomainError
+        @test isnan(ebad.se[1])
+        @test isnan(ebad.df[1]) && isnan(ebad.t[1]) && isnan(ebad.pval[1])
+        @test isnan(ebad.cil[1]) && isnan(ebad.ciu[1])
+
+        # таблица по всем коэффициентам строится целиком, а не падает
+        et = Metida.estimate(lrd)
+        @test length(et.name) == Metida.coefn(lrd)
+        @test count(isnan, et.se) == length(drop)
+        @test all(i -> isnan(et.t[i]) && isnan(et.pval[i]), drop)
+        @test Metida.estimate(lrd; level = 0.9).level[1] == 0.9
+
+        # на модели полного ранга путь не изменился
+        ok = _refmodel(); Metida.fit!(ok)
+        @test Metida.estimate(ok, [0, 0, 0, 0, 0, 1.0]).se[1] ≈
+              Metida.stderror(ok)[6] atol = 1E-12
+    end
+
+    # ------------------------------------------------------------------ M25 --
+    # A dropped column is only one possible basis for the same fixed-effect
+    # space. A contrast may load on it and still be estimable. On another
+    # platform QR pivoting can drop a different interaction column; requiring
+    # zero loads made the LSMeans result platform-dependent.
+    @testset "    M25: estimable contrasts do not depend on the dropped column" begin
+        lrd = Metida.LMM(@formula(var ~ 1 + period & formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(lrd; io = IOBuffer())
+        lfi = Metida.LMM(@formula(var ~ 0 + period & formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(lfi; io = IOBuffer())
+        tr = Metida.lsmeans(lrd, :formulation)
+        tf = Metida.lsmeans(lfi, :formulation)
+        @test all(tr.estimable)
+        @test all(isfinite, tr.means.estimate) && all(isfinite, tr.means.se)
+        @test all(isfinite, tr.means.df)
+        @test tr.means.estimate ≈ tf.means.estimate atol = 1E-8
+        @test tr.means.se ≈ tf.means.se atol = 1E-8
+        @test tr.means.df ≈ tf.means.df atol = 1E-6
+
+        drop = setdiff(1:Metida.coefn(lrd), view(lrd.pivotvec, 1:Metida.rankx(lrd)))
+        Ls = [Metida.lsml(lrd, Dict(:formulation => lv)) for lv in ("1", "2")]
+        @test any(L -> any(i -> abs(L[i]) > 1E-10, drop), Ls)
+        X = Metida.modelmatrix(lrd)
+        P = pinv(X) * X
+        for L in Ls
+            @test Metida.lsmestimable(lrd, L, P)
+            e = Metida.estimate(lrd, L)
+            @test isfinite(e.estimate[1]) && isfinite(e.se[1]) && isfinite(e.df[1])
+        end
+
+        lbad = zeros(Metida.coefn(lrd))
+        lbad[drop[1]] = 1.0
+        @test !Metida.lsmestimable(lrd, lbad, P)
+        @test isnan(Metida.estimate(lrd, lbad).se[1])
+    end
+
+    # ------------------------------------------------------------------ M17 --
+    # confint(br; metric = ...) computed the right length for the metric but
+    # forwarded no metric to the per-index call, so :sd and :theta intervals
+    # were actually intervals of the coefficients.
+    @testset "    M17: bootstrap confint forwards `metric`" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        br  = Metida.bootstrap(lmm; n = 20, verbose = false, rng = StableRNG(9))
+        ccoef  = Metida.confint(br; metric = :coef)
+        csd    = Metida.confint(br; metric = :sd)
+        ctheta = Metida.confint(br; metric = :theta)
+        @test ccoef[1] != csd[1]
+        @test ccoef[1] != ctheta[1]
+        @test_throws ErrorException Metida.confint(br; metric = :nonexistent)
+    end
+
+    # ------------------------------------------------------------------- log --
+    # lmmlog! had branches for verbose 1/2/3 only, so every lmmlog!(lmm, 0, ...)
+    # call was a no-op and the whole Satterthwaite diagnostic was dead. The
+    # dispatcher now rejects an unknown level instead of dropping the message,
+    # which is what keeps the defect from coming back silently.
+    @testset "    lmmlog! rejects an unknown verbose level" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        n0  = length(lmm.log)
+        @test_throws ArgumentError Metida.lmmlog!(lmm, 0, Metida.LMMLogMsg(:WARN, "probe"))
+        @test length(lmm.log) == n0
+        Metida.lmmlog!(lmm, 1, Metida.LMMLogMsg(:WARN, "probe"))
+        @test length(lmm.log) == n0 + 1
+        # a raw String payload has no LMMLogMsg fields and still must not be accepted
+        @test_throws MethodError Metida.lmmlog!(lmm, 1, "plain string payload")
+    end
+
+    # ------------------------------------------------------------------ dofn --
+    # In dof_satter(lmm) the guard `if !(d > 0) ... dof[dofn] = NaN; continue end`
+    # ran BEFORE `dofn = lmm.pivotvec[gi]` was assigned. Reached here by
+    # poisoning the cached Hessian so getinvhes returns NaN and d becomes NaN:
+    # the result must be a vector of NaN, not an UndefVarError.
+    @testset "    dofn is assigned before the d <= 0 guard" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        lmm.result.h   = fill(NaN, Metida.thetalength(lmm), Metida.thetalength(lmm))
+        lmm.result.grc = nothing
+        d = Metida.dof_satter(lmm)
+        @test length(d) == Metida.coefn(lmm)
+        @test all(isnan, d)
+    end
+
+    # ------------------------------------------------------------ dof_contain --
+    # A model with no random effects carries the ZERO placeholder in
+    # covstr.random, with zrndur = 0:0 and a zero-column covstr.z, so zmatrix
+    # indexed column 0 of an N×0 matrix and dof_contain threw a BoundsError.
+    # With no Z there is nothing to contain, so the answer is the residual df.
+    @testset "    dof_contain on a model with no random effects" begin
+        l = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+            repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(l)
+        resid = Metida.nobs(l) - Metida.rankx(l)
+        @test Metida.dof_contain(l, 1)   == resid
+        @test Metida.dof_contain_f(l, 1) == resid
+        @test all(==(resid), Metida.dof_contain(l))
+        @test_nowarn Metida.confint(l; ddf = :contain)
+        @test_nowarn Metida.typeiii(l; ddf = :contain)
+        # a model WITH random effects must be unaffected
+        lr = _refmodel(); Metida.fit!(lr)
+        @test Metida.dof_contain(lr) == [8, 8, 8, 8, 8, 12]
+    end
+
+    # --------------------------------------------------------------- rmat! --
+    # gmat! covers all four members of the Toeplitz family, rmat! only the
+    # parameterised two, so TOEP and TOEPH built as repeated effects and then
+    # died mid-fit with "No rmat! method defined" inside a TaskFailedException.
+    #
+    # The lag is the difference of LEVEL indices, which is what makes the
+    # parameter count agree with covstrparam and matches gmat! for the same
+    # type. Where the two conventions coincide - block size equal to the number
+    # of levels, each level once per subject - the result must equal the
+    # parameterised variant with p = t, and that is the cross-check here.
+    @testset "    TOEP and TOEPH are usable as repeated effects" begin
+        mk(ct) = (l = Metida.LMM(@formula(resp ~ 0 + device), devday;
+                    repeated = Metida.VarEffect(Metida.@covstr(device | subj & day), ct));
+                  Metida.fit!(l); l)
+        lt, ltp   = mk(Metida.TOEP),  mk(Metida.TOEPP(4))
+        lth, lthp = mk(Metida.TOEPH), mk(Metida.TOEPHP(4))
+        @test Metida.isfitted(lt) && Metida.isfitted(lth)
+        @test Metida.thetalength(lt)  == 4    # 1 variance + 3 lags
+        @test Metida.thetalength(lth) == 7    # 4 variances + 3 lags
+        @test Metida.m2logreml(lt)  ≈ Metida.m2logreml(ltp)  atol = 1E-6
+        @test Metida.m2logreml(lth) ≈ Metida.m2logreml(lthp) atol = 1E-6
+        @test isposdef(Metida.rmatrix(lth, 1))
+        # nesting by flexibility: UN ≤ TOEPH ≤ CSH ≤ TOEP
+        lun = mk(Metida.UN); lcsh = mk(Metida.CSH)
+        @test Metida.m2logreml(lun) <= Metida.m2logreml(lth) <= Metida.m2logreml(lt)
+        @test Metida.m2logreml(lcsh) <= Metida.m2logreml(lt)
+        # Where the two conventions coincide they must agree - asserted above.
+        # Where they do not, they are DIFFERENT models, and this is what the
+        # level-indexed variant exists for. Drop one occasion so a block holds
+        # levels A, C, D out of A, B, C, D: the lag of (A, C) is 2 and of (A, D)
+        # is 3 by level, but 1 and 2 by row position, so TOEPP collapses the
+        # lags across the gap and never uses its own lag-3 parameter in that
+        # block.
+        dd = devday[setdiff(1:size(devday, 1),
+                findfirst(r -> r.subj == "1" && r.day == "d1" && r.device == "B",
+                          eachrow(devday))), :]
+        mki(ct) = (l = Metida.LMM(@formula(resp ~ 0 + device), dd;
+                     repeated = Metida.VarEffect(Metida.@covstr(device | subj & day), ct));
+                   Metida.fit!(l); l)
+        li, lip   = mki(Metida.TOEP),  mki(Metida.TOEPP(4))
+        lih, lihp = mki(Metida.TOEPH), mki(Metida.TOEPHP(4))
+        @test Metida.thetalength(li) == Metida.thetalength(lip)      # same θ length
+        @test !isapprox(Metida.m2logreml(li), Metida.m2logreml(lip), atol = 1E-4)
+        @test !isapprox(Metida.m2logreml(lih), Metida.m2logreml(lihp), atol = 1E-4)
+        @test Metida.m2logreml(li)  ≈ 1027.883576 atol = 1E-5
+        @test Metida.m2logreml(lip) ≈ 1028.071682 atol = 1E-5
+        # the lags themselves, read off the 3×3 block
+        θ  = Metida.theta(li); σ² = θ[1]^2
+        bi = findfirst(b -> size(Metida.rmatrix(li, b), 1) == 3, 1:Metida.nblocks(li))
+        r  = Metida.rmatrix(li, bi)
+        @test r[1, 2] / σ² ≈ θ[3] atol = 1E-6      # (A, C): lag 2
+        @test r[1, 3] / σ² ≈ θ[4] atol = 1E-6      # (A, D): lag 3
+        @test r[2, 3] / σ² ≈ θ[2] atol = 1E-6      # (C, D): lag 1
+
+        # the level-indexed construction needs every level at most once per
+        # subject, exactly as UN does; otherwise R is singular and a warning
+        # must be raised at construction instead of a mid-fit crash
+        for ct in (Metida.TOEP, Metida.TOEPH, Metida.UN)
+            @test_logs (:warn,) match_mode = :any Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+                repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), ct))
+        end
+        # random-effect use is untouched
+        for ct in (Metida.TOEP, Metida.TOEPH)
+            l = Metida.LMM(@formula(response ~ 1), ftdf3;
+                random = Metida.VarEffect(Metida.@covstr(r1 | subject), ct))
+            Metida.fit!(l)
+            @test Metida.isfitted(l)
+        end
+    end
+
+    # ------------------------------------------------------------------ mulθ₃ --
+    # mulθ₃ sized its fitted-value buffer from eltype(V) only, and core_sweep_β
+    # typed accθ₃ from eltype(θ) only, so a β carrying a different (outer) Dual
+    # tag could not be promoted. That blocked ∂/∂β of a ∂/∂θ gradient - exactly
+    # Kenward-Roger's H_θβ. Checked against central differences of the same
+    # objective, deliberately not against Metida's own derivative code.
+    @testset "    mulθ₃ promotes β and V element types (H_θβ)" begin
+        lmm = Metida.LMM(@formula(var ~ sequence + period + formulation), df1;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.CSH))
+        Metida.fit!(lmm)
+        θ = copy(Metida.theta(lmm)); β = copy(Metida.coef(lmm))
+        f(t, b) = Metida.reml_sweep_β(lmm, lmm.dv, t, b; maxthreads = 1)[1]
+        J = ForwardDiff.jacobian(b -> ForwardDiff.gradient(t -> f(t, b), θ), β)
+        @test size(J) == (length(θ), length(β))
+        @test all(isfinite, J)
+        @test norm(J) > 0                      # not identically zero here
+        # central-difference reference
+        h = 1e-5
+        Jfd = zeros(length(θ), length(β))
+        for a in eachindex(θ), b in eachindex(β)
+            ha = h * max(abs(θ[a]), 1); hb = h * max(abs(β[b]), 1)
+            ea = [i == a ? ha : 0.0 for i in eachindex(θ)]
+            eb = [i == b ? hb : 0.0 for i in eachindex(β)]
+            Jfd[a, b] = (f(θ .+ ea, β .+ eb) - f(θ .+ ea, β .- eb)
+                       - f(θ .- ea, β .+ eb) + f(θ .- ea, β .- eb)) / (4 * ha * hb)
+        end
+        @test maximum(abs, J .- Jfd) < 1E-3 * max(1.0, norm(Jfd) / length(Jfd))
+    end
+
+    @testset "    gradc matches central differences on the Cholesky path" begin
+        lmm = Metida.LMM(@formula(var ~ sequence + period + formulation), df1;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.CSH))
+        Metida.fit!(lmm; io = IOBuffer())
+        θ = copy(Metida.theta(lmm))
+        β = copy(Metida.coef(lmm))
+        grad = Metida.gradc(lmm, θ)
+        C = lmm.result.c
+        for a in eachindex(θ)
+            h = 1e-5 * max(abs(θ[a]), 1.0)
+            xp = copy(θ); xm = copy(θ)
+            xp[a] += h; xm[a] -= h
+            cp = Matrix(Metida.sweep_β_cov(lmm, lmm.dv, xp, β; maxthreads = 1))
+            cm = Matrix(Metida.sweep_β_cov(lmm, lmm.dv, xm, β; maxthreads = 1))
+            expected = -C * ((cp - cm) ./ (2h)) * C
+            @test maximum(abs, grad[a] - expected) < 1E-5 * max(1.0, maximum(abs, expected))
+        end
+    end
+
+    @testset "    s10_linc KR components against independent differences" begin
+        lmm = Metida.LMM(@formula(var ~ sequence + period + formulation), df1;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.CSH),
+            repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(lmm; io = IOBuffer())
+        θ = copy(Metida.theta(lmm)); β = copy(Metida.coef(lmm))
+        η = Metida._kr_natural(lmm, θ)
+        comp = Metida._kr_components(lmm)
+        p = lmm.rankx
+        f(x) = vec(Matrix(Metida.sweep_β_cov(lmm, lmm.dv,
+            Metida._kr_internal(lmm, x), β; maxthreads = 1)))
+        for a in eachindex(η)
+            h = 1e-5 * max(abs(η[a]), 1.0)
+            xp = copy(η); xm = copy(η); xp[a] += h; xm[a] -= h
+            expected = reshape((f(xp) - f(xm)) ./ (2h), p, p)
+            @test maximum(abs, comp.P[a] - expected) < 1E-6 * max(1.0, maximum(abs, expected))
+        end
+        for block in 1:length(lmm.covstr.vcovblock)
+            vf = x -> Metida._kr_blockvec(x, lmm, lmm.dv, block)
+            q = length(lmm.covstr.vcovblock[block])
+            J2 = ForwardDiff.jacobian(x -> ForwardDiff.jacobian(vf, x), η)
+            for a in eachindex(η), b in eachindex(η)
+                ha = 1e-5 * max(abs(η[a]), 1.0); hb = 1e-5 * max(abs(η[b]), 1.0)
+                ea = zeros(length(η)); eb = zeros(length(η)); ea[a] = ha; eb[b] = hb
+                expected = (vf(η + ea + eb) - vf(η + ea - eb) -
+                    vf(η - ea + eb) + vf(η - ea - eb)) ./ (4ha * hb)
+                rows = (a - 1) * q^2 + 1:a * q^2
+                @test maximum(abs, J2[rows, b] - expected) < 1E-5
+            end
+        end
+        Φ = comp.phi
+        phi_f(x) = vec(inv(Matrix(Metida.sweep_β_cov(lmm, lmm.dv,
+            Metida._kr_internal(lmm, x), β; maxthreads = 1))))
+        J2phi = ForwardDiff.jacobian(x -> ForwardDiff.jacobian(phi_f, x), η)
+        for a in eachindex(η), b in eachindex(η)
+            direct = reshape(J2phi[(a - 1) * p^2 + 1:a * p^2, b], p, p)
+            identity = Φ * (comp.P[a] * Φ * comp.P[b] + comp.P[b] * Φ * comp.P[a] -
+                comp.Q[a, b] - comp.Q[b, a] + comp.R[a, b]) * Φ
+            @test maximum(abs, direct - identity) < 1E-9
+        end
+        L = Metida.lcontrast(lmm, 3; contrasts = :typeiii)
+        M = L' * inv(L * Φ * L') * L
+        A1 = 0.0; A2 = 0.0
+        for a in eachindex(comp.P), b in eachindex(comp.P)
+            MPa = M * Φ * comp.P[a] * Φ
+            MPb = M * Φ * comp.P[b] * Φ
+            A1 += comp.W[a, b] * tr(MPa) * tr(MPb)
+            A2 += comp.W[a, b] * tr(MPa * MPb)
+        end
+        c = size(L, 1)
+        B = (A1 + 6A2) / (2c)
+        g = ((c + 1) * A1 - (c + 4) * A2) / ((c + 2) * A2)
+        c1 = g / (3c + 2 * (1 - g))
+        c2 = (c - g) / (3c + 2 * (1 - g))
+        c3 = (c + 2 - g) / (3c + 2 * (1 - g))
+        E = inv(1 - A2 / c)
+        V = 2 / c * (1 + c1 * B) / ((1 - c2 * B)^2 * (1 - c3 * B))
+        eta = V / (2E^2)
+        ν = 4 + (c + 2) / (c * eta - 1)
+        λ = ν * E / (ν - 2)
+        shortcut = Metida._kr_contrast_df(comp, L)
+        @test ν ≈ shortcut.df rtol = 1E-10
+        @test λ ≈ shortcut.scale rtol = 1E-10
+    end
+
+    # -------------------------------------------------------------- bootstrap --
+    @testset "    bootstrap bookkeeping" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        # deln used to be [length(length(rml))] == [1] always
+        br  = Metida.bootstrap(lmm; n = 50, verbose = false, rng = StableRNG(31))
+        @test br.deln == [50 - length(Metida.straps(br, 1))]
+        brd = Metida.bootstrap(lmm; n = 50, double = true, verbose = false, rng = StableRNG(31))
+        @test length(brd.deln) == 2
+        # the two paths must agree on the layout of the result
+        @test length(br.bv) == length(brd.bv) == Metida.coefn(lmm)
+        @test length(Metida.straps(br, 1)) > 0 && length(Metida.straps(brd, 1)) > 0
+        # step II must not store aliases of the live result vector
+        @test std(Metida.straps(brd, 1)) > 0
+        # a rank-deficient model must produce straps, not an empty sample
+        lrd = _rdmodel(); Metida.fit!(lrd)
+        for d in (false, true)
+            b = Metida.bootstrap(lrd; n = 4, double = d, verbose = false, rng = StableRNG(7))
+            @test length(b.bv) == Metida.coefn(lrd)
+            @test length(Metida.straps(b, 1)) == 4
+            # dropped positions keep NaN, estimable ones are finite
+            est = findall(!isnan, Metida.stderror(lrd))
+            @test all(isfinite, Metida.straps(b, first(est)))
+        end
+    end
+
+    # ------------------------------------------------------------ maxthreads --
+    # `fit!(lmm; maxthreads = n)` had no effect: REMLOptObjective called
+    # reml_sweep_β without forwarding the value.
+    #
+    # Этот сторож дважды ломался на раскладке исходника, а не на утверждении:
+    # сначала когда вызов стал трехстрочным, потом когда объект переехал. Поле
+    # проверяется отражением, которому раскладка безразлична. Вызов ищется во
+    # всех файлах src, а пробелы и переводы строк вокруг знака равенства не
+    # фиксируются. Утверждений три, и при падении видно, какое именно.
+    @testset "    maxthreads reaches the objective" begin
+        @test :maxthreads in fieldnames(Metida.REMLOptObjective)
+        bodies = String[]
+        for f in _srcfiles()
+            m = match(r"\(\s*f\s*::\s*REMLOptObjective\s*\)\s*\(\s*x\s*\)\s*=.*?\[1\]"s,
+                      _srcfile(f))
+            isnothing(m) || push!(bodies, m.match)
+        end
+        isempty(bodies) && @info "определение (f::REMLOptObjective)(x) не найдено в src"
+        @test length(bodies) == 1
+        @test occursin("maxthreads", get(bodies, 1, ""))
+    end
+
+end
+
+################################################################################
+@testset "  Known defects - remove marker once fixed                 " begin
+################################################################################
+
+    # ------------------------------ unidentified variance diagnostics --
+    #
+    # On `var ~ period * formulation` with `SI(formulation + sequence | nosubj)`
+    # the REML objective is EXACTLY FLAT in the random variance: 21.7657981909
+    # at every value from 0 to 5; the Hessian is singular, with eigenvalues 0
+    # and 242.87 in exact arithmetic and the first one at ±1e-8 in floating
+    # point, whichever way the arithmetic path rounds. Metida
+    # stops at 0.049410, SPSS at 0.154791, and the difference in `-2logREML`
+    # between those two points is 1.2e-10.
+    #
+    # The estimate does not care - the marginal means are the same at both
+    # points - but `C = (X'V⁻¹X)⁻¹` does, so EVERY standard error and every
+    # confidence interval of a contrast on this model is an arbitrary number
+    # picked by where the optimizer stopped. Metida reports it as if it were
+    # determined: 0.307737 for the `formulation` margin against SPSS's 0.503,
+    # and nothing in the log says the parameter behind it is unidentified.
+    #
+    # SPSS says so twice: "The final Hessian matrix is not positive definite"
+    # and, for that parameter, `Std. Error = 0.000000` with `Wald Z = '.'`.
+    #
+    # Generic warnings about a non-positive-definite Hessian and a small `QR.R`
+    # diagonal are not sufficient: both threshold a numerical zero and vary with
+    # compilation flags. The reproducible diagnostic must use the Hessian
+    # spectrum, say "unidentified" and name the dominant parameter direction.
+    # It runs at fit time when the Hessian is already requested and lazily when
+    # inference needs it, so `fit!(hes = false)` itself keeps its lower cost.
+    @testset "    unidentified variance parameter is named in the log" begin
+        hasproperty(df0, :nosubj) || (df0.nosubj = ones(nrow(df0)))
+        lmc = Metida.LMM(@formula(var ~ period * formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation + sequence | nosubj),
+                                          Metida.SI))
+        Metida.fit!(lmc; io = IOBuffer())
+
+        # The flat ridge, measured rather than asserted from theory.
+        θ    = Metida.theta(lmc)
+        base = Metida.m2logreml(lmc)
+        @test all(abs(Metida.m2logreml(lmc, [sqrt(v), θ[2]]) - base) < 1E-8
+                  for v in (0.0, 0.01, 0.154791, 1.0, 5.0))
+
+        # The stable requirement is independent of the optional generic warnings:
+        # the log names the non-identifiability and its dominant direction.
+        msgs = [string(l) for l in Metida.getlog(lmc)]
+        @test any(m -> occursin("identif", m), msgs)
+        @test any(m -> occursin("dominant parameter", m), msgs)
+
+        # Why the two Hessian warnings of `fit!` cannot be asserted either way.
+        # The parameter is unidentified, so the Hessian is singular in exact
+        # arithmetic and its smallest eigenvalue is zero to within round-off.
+        # Both checks in `fit!` compare that numerical zero with a fixed
+        # absolute bound: `isposdef(Symmetric(h))` against its own sign, and
+        # `abs(qr(h).R[i,i])` against `singtol` = 1e-8. A change of 2e-14 in θ̂
+        # moves the eigenvalue across zero, so the warnings appear or not with
+        # the arithmetic path:
+        #
+        #   --check-bounds=yes   θ̂₁ = 0.22228297780581713   λ_min = -7.63e-9
+        #                        isposdef false, |R₁₁| = 8.02e-9  → both warn
+        #   --check-bounds=no    θ̂₁ = 0.22228297780579567   λ_min = +2.17e-8
+        #                        isposdef true,  |R₁₁| = 2.30e-8  → silent
+        #
+        # `Pkg.test` passes --check-bounds=yes by default and a plain session
+        # does not, so the same suite saw the warning in one and not the other,
+        # and an earlier form of this guard asserted the warning and broke under
+        # `Pkg.test` with an Unexpected Pass. What is asserted here is the cause:
+        # the thresholded quantity sits within one order of magnitude of the
+        # threshold, on either side, which is what makes the comparison noise.
+        ev = eigvals(Symmetric(lmc.result.h))
+        @test abs(first(ev)) < 1E-7 && last(ev) > 1.0
+        @test 1E-9 < abs(qr(lmc.result.h).R[1,1]) < 1E-7
+
+        # What the log does say, and when: only on a request for a DF, and
+        # naming the DF rather than the standard errors. Unlike the warnings
+        # above this one does not depend on a threshold near zero - the rank is
+        # taken from a pivoted factorisation - and it holds under both flags.
+        Metida.dof_satter(lmc, 1)
+        @test any(m -> occursin("Hessian rank deficient", m),
+                  [string(l) for l in Metida.getlog(lmc)])
+
+        lazy = Metida.LMM(@formula(var ~ period * formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation + sequence | nosubj),
+                                          Metida.SI))
+        Metida.fit!(lazy; hes = false, io = IOBuffer())
+        @test isnothing(lazy.result.h)
+        Metida.stderror(lazy)
+        @test any(m -> occursin("identif", m), string.(Metida.getlog(lazy)))
+
+        full = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(full; io = IOBuffer())
+        @test !any(m -> occursin("identif", m), string.(Metida.getlog(full)))
+    end
+
+    # --------------------------- coeftable ignores DF, confint does not --------
+    #
+    # `coeftable(lmm)` reports `z` and `Pr(>|z|)` from `Chisq(1)` - a
+    # large-sample test with no degrees of freedom in it - while `confint(lmm)`
+    # defaults to a `t` quantile on Satterthwaite DF. The same coefficients of
+    # the same model are therefore described by two different reference
+    # distributions, and on a model with few blocks the gap is not small: on
+    # `df0` with `DIAG(formulation|subject)` the intercept's p-value is
+    # 1.509e-6 from `Chisq(1)` against 0.01483 from `t(3.191)`, a factor of
+    # 9828 across the six coefficients.
+    #
+    # An optional `ddf` keyword now provides a t-based table with a DF column;
+    # the default remains z for compatibility until 0.18.0. SPSS prints
+    # `t` and `df` in its own fixed-effects table, which is what
+    # `validation_spss.jl` §4 compares against - through `coef`, `stderror` and
+    # `dof_satter`, not through `coeftable`.
+    #
+    # WHERE THIS CAME FROM AND WHAT HAPPENS TO IT: the `z` / `Chisq(1)` form is
+    # MixedModels.jl's default, which `coeftable` followed. The decision is to
+    # bring the two conventions together - `coeftable` and `confint` should
+    # describe the same coefficients the same way - and to do it in **0.18.0**,
+    # because changing the default distribution changes printed output for
+    # every user and that belongs in a breaking release. Until then this is a
+    # live defect and not a patch.
+    @testset "    coeftable and confint use different reference distributions" begin
+        m = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(m; io = IOBuffer())
+        ct = Metida.coeftable(m)
+        @test ct.colnms == ["Coef.", "Std. Error", "z", "Pr(>|z|)"]
+
+        # The gap, measured.
+        z   = Metida.coef(m) ./ Metida.stderror(m)
+        dfv = Metida.dof_satter(m)
+        pz  = Metida.ccdf.(Metida.Chisq(1), abs2.(z))
+        pt  = [Metida.ccdf(Metida.TDist(dfv[i]), abs(z[i])) * 2 for i in eachindex(z)]
+        @test pz[1] ≈ 1.5091535E-6 atol = 1E-12
+        @test pt[1] ≈ 0.0148323     atol = 5E-7
+        @test maximum(pt ./ pz) > 9000
+
+        # The optional t-based table uses the same DF as confint.
+        @test applicable(Metida.coeftable, m; ddf = :satter)
+    end
+
+    # ------------------------------------------------------------ dof_contain --
+
+end
+
+################################################################################
+@testset "  Static source checks                                     " begin
+################################################################################
+
+    # A raw String payload has no LMMLogMsg fields and throws on push.
+    # `[^()]*` cannot cross a parenthesis, so a legitimate
+    # `lmmlog!(io, lmm, verbose, LMMLogMsg(:INFO, "text"))` is not matched -
+    # only a quote that is itself a top-level argument.
+    @testset "    no String payloads in lmmlog! calls" begin
+        n = 0
+        for f in _srcfiles()
+            n += count(r"lmmlog!\([^()]*\"", _srcfile(f))
+        end
+        @test n == 0
+    end
+
+    # Every lmmlog! call must use a verbose level the dispatcher understands;
+    # it now throws on anything else, so a stray 0 would fail loudly, but the
+    # static check keeps it out of the source in the first place.
+    @testset "    no lmmlog! calls with verbose = 0" begin
+        n = 0
+        for f in _srcfiles()
+            n += count(r"lmmlog!\(\s*lmm\s*,\s*0\s*,", _srcfile(f))
+        end
+        @test n == 0
+    end
+
+    # The provided-beta inference path shares the Cholesky block kernel with
+    # the REML objective instead of maintaining a second numerical route.
+    @testset "    gradc no longer depends on the sweep operator" begin
+        src = _srcfile("reml.jl")
+        m   = match(r"function core_sweep_β.*?\nend"s, src)
+        @test !isnothing(m)
+        @test !occursin("sweepb!", m.match)
+    end
+
+    # The traceability matrix in the documentation is generated from these test
+    # files. A new public name that nobody added to the suite would silently be
+    # missing from it, so the page is required to mention every exported name,
+    # every covariance structure and every dataset the generator knows about.
+    # Counts and section numbers are not checked here: regenerate the page with
+    # `julia --project=. docs/traceability.jl --write` after moving tests.
+    # Эталоны живут в test/references/values.csv, тесты берут их по ключу.
+    # Ключ, которого нет в словаре, обрушил бы тест в середине прогона, поэтому
+    # соответствие проверяется отдельно и сразу.
+    @testset "    reference keys used by test.jl all exist" begin
+        # Комментарии выбрасываются: в них стоят примеры вида `@refcheck "ключ"`,
+        # и без этого пример попадал бы в список использованных ключей. Решетка
+        # внутри строкового литерала не считается началом комментария, поэтому
+        # рез идет только по `#` с четным числом кавычек слева.
+        function nocomments(text)
+            io = IOBuffer()
+            for l in split(text, '\n')
+                out, q = IOBuffer(), 0
+                for c in l                      # по символам: в файле UTF-8
+                    c == '"' && (q += 1)
+                    c == '#' && iseven(q) && break
+                    print(out, c)
+                end
+                println(io, String(take!(out)))
+            end
+            String(take!(io))
+        end
+        src  = nocomments(read(joinpath(@__DIR__, "test.jl"), String))
+        # Ключ попадает в тест двумя путями: через `ref`/`refv` и через
+        # `@refcheck`. Учитывать надо оба, иначе перевод раздела на @refcheck
+        # вывел бы его ключи из-под этой проверки.
+        used = Set{String}()
+        for m in eachmatch(r"\brefv?\(\"([^\"]+)\"\)", src);   push!(used, m.captures[1]); end
+        for m in eachmatch(r"@refcheck\s+\"([^\"]+)\"", src);  push!(used, m.captures[1]); end
+        have = Set(string.(REFVALUES.key))
+        missed = sort(collect(setdiff(used, have)))
+        isempty(missed) || @info "ключей нет в values.csv" missed
+        @test isempty(missed)
+        @test length(used) > 100
+        # неиспользованные ключи - не ошибка: в словарь можно заранее положить
+        # внешние эталоны (source = spss) для отчетов
+        unused = sort(collect(setdiff(have, used)))
+        isempty(unused) || @info "ключи в словаре, но не используются в test.jl" count = length(unused)
+    end
+
+    # Ключ ссылается на модель, спецификация которой лежит в models.csv: по ней
+    # строится синтаксис SPSS и таблицы прослеживаемости. Повисшая ссылка не
+    # обрушит тест, но тихо выбросит модель из обоих, поэтому проверяется здесь.
+    @testset "    every model_id in values.csv has a specification" begin
+        ids = Set(string(x) for x in skipmissing(REFVALUES.model_id) if !isempty(strip(string(x))))
+        spec = Set(string.(REFMODELS.model_id))
+        dangling = sort(collect(setdiff(ids, spec)))
+        isempty(dangling) || @info "model_id без строки в models.csv" dangling
+        @test isempty(dangling)
+        # У каждой модели, для которой строится синтаксис, должен быть хотя бы
+        # один эффект, иначе получится MIXED без /RANDOM и /REPEATED. Фильтр по
+        # purpose тот же, что в make_spss.jl: модели, записанные внутри
+        # @test_throws (purpose = error) и только для печати (show), ковариации
+        # не имеют по построению.
+        built = [string(r.model_id) for r in eachrow(REFMODELS)
+                 if string(r.purpose) ∉ ("error", "show")]
+        noeff = sort([id for id in built if isempty(REFEFFECTS[REFEFFECTS.model_id .== id, :])])
+        isempty(noeff) || @info "модели без эффектов в effects.csv" noeff
+        @test isempty(noeff)
+
+        # То же для lsmeans_probe.csv: по нему make_spss.jl кладет числа Metida
+        # в шапку docs/validation/spss/lsmeans_run.sps, и модель без спецификации выпадет
+        # из синтаксиса молча. Сами числа пересчитывает validation_spss.jl §8.
+        pf = joinpath(@__DIR__, "references", "lsmeans_probe.csv")
+        if isfile(pf)
+            pids = Set(string.(CSV.read(pf, DataFrame).model_id))
+            @test !isempty(pids)
+            pdangling = sort(collect(setdiff(pids, spec)))
+            isempty(pdangling) || @info "model_id из lsmeans_probe.csv без строки в models.csv" pdangling
+            @test isempty(pdangling)
+        end
+    end
+
+    # Имена термов, с которыми код сравнивает через `isa`, должны разрешаться
+    # внутри модуля. Пропущенное в `import StatsModels:` имя модуль не ломает:
+    # падает только тот вызов, который до него доходит, и падает не своим
+    # исключением. Без `ContinuousTerm` в списке `lsmeans` на модели с
+    # ковариатой бросала UndefVarError вместо собственного ArgumentError, а
+    # модели без ковариат проходили, - то есть четыре проверки §14 падали
+    # вместе, и ни одна не называла причину. Здесь причина называется одной
+    # строкой. Регуляркой по src это не ловится: часть имен импортируется
+    # по файлам (varstruct.jl), а часть встречается в докстрингах.
+    # Кириллическая буква, совпадающая по начертанию с латинской, внутри имени
+    # на латинице. Такое имя работает, Julia принимает Unicode, но выглядит оно
+    # ровно как имя на латинице, и правка с латинской буквой создаст новое
+    # неопределенное имя. В regressions.jl так была набрана переменная из
+    # буквы l и кириллической а, теперь это lai.
+    #
+    # Проверяется именно эта ловушка: токен с латинскими буквами, где ВСЕ
+    # кириллические буквы - из списка совпадающих по начертанию. Слово из
+    # строкового литерала, где есть Г, И или Я, не ловится: эти буквы
+    # начертанием ни с чем не совпадают.
+    #
+    # Сканируется и код, и комментарии: пример-литерал в комментарии эта
+    # проверка поймала бы как настоящее имя, поэтому в комментариях таких
+    # примеров нет.
+    @testset "    нет имен со смешением похожих букв" begin
+        look = Set(collect("аеорсухАВЕКМНОРСТХ"))
+        hits = String[]
+        for f in vcat(joinpath.(_SRCDIR, _srcfiles()),
+                      joinpath.(@__DIR__, filter(x -> endswith(x, ".jl"), readdir(@__DIR__))))
+            for w in eachmatch(r"\b\w+\b", read(f, String))
+                t = w.match
+                cyr = [c for c in t if 'А' <= c <= 'я' || c == 'ё' || c == 'Ё']
+                lat = any(c -> 'A' <= c <= 'Z' || 'a' <= c <= 'z', t)
+                (lat && !isempty(cyr) && all(in(look), cyr)) &&
+                    push!(hits, basename(f) * ": " * t)
+            end
+        end
+        isempty(hits) || @info "имена со смешением похожих букв" sort(unique(hits))
+        @test isempty(hits)
+    end
+
+    @testset "    типы термов StatsModels разрешаются внутри Metida" begin
+        for n in (:AbstractTerm, :Term, :ConstantTerm, :FunctionTerm, :InterceptTerm,
+                  :CategoricalTerm, :ContinuousTerm, :InteractionTerm, :MatrixTerm,
+                  :FormulaTerm, :ModelFrame, :ModelMatrix, :AbstractContrasts,
+                  :ContrastsMatrix)
+            isdefined(Metida, n) || @info "имя StatsModels не импортировано в Metida" n
+            @test isdefined(Metida, n)
+        end
+    end
+
+end
