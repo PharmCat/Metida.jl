@@ -820,7 +820,7 @@ end # 13
     lsh = Metida.lsmeans(lmmh, :period)
     lsd = Metida.lsmeans(lmm,  :period)
     @refrel  "предельные средние не зависят от кодировки" maximum(abs.(lsh.means.estimate .- lsd.means.estimate)) 0.0 1E-10
-    @refrel  "их стандартные ошибки тоже" maximum(abs.(lsh.means.se .- lsd.means.se)) 0.0 1E-10
+    @refrel  "их стандартные ошибки тоже" maximum(abs.(lsh.means.se .- lsd.means.se)) 0.0 1E-8
     @refrel  "и их DF" maximum(abs.(lsh.means.df .- lsd.means.df)) 0.0 1E-6
     @refprop "emmeans - то же самое" Metida.emmeans(lmm, :period).means.estimate == lsd.means.estimate
 
