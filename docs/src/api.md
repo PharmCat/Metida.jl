@@ -424,6 +424,11 @@ Metida.ScaledWeightedCov
 Metida.ACOV
 ```
 
+### Metida.BAND
+
+```@docs
+Metida.BAND
+```
 
 ### Metida.dof_contain
 

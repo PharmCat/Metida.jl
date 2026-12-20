@@ -239,7 +239,7 @@ levels of the effect.
 
 As a repeated effect the lag is the difference of the effect's **level
 indices**, so every level must occur at most once within a subject (as for
-[`UN`](@ref)); a warning is raised otherwise. [`TOEPP`](@ref) instead takes the
+[`Unstructured`](@ref)); a warning is raised otherwise. [`ToeplitzParameterized`](@ref) instead takes the
 lag from the **row position** inside the block. The two agree when the block has
 one row per level in level order, and differ as soon as an occasion is missing:
 with levels `A, C, D` present out of `A, B, C, D`, `TOEP` gives the pair
@@ -262,7 +262,7 @@ Toeplitz covariance type with parameter p, (number of bands = p - 1, if p = 1 it
 TOEPP(p) = ToeplitzParameterized(p)
 
 As a repeated effect the lag is the **row position** inside the subject block,
-so a missing occasion shifts every lag that spans the gap. Use [`TOEP`](@ref)
+so a missing occasion shifts every lag that spans the gap. Use [`Toeplitz`](@ref)
 when the lag should follow the levels of the repeated factor instead; the two
 coincide when the block has one row per level in level order.
 
@@ -289,9 +289,9 @@ TOEPH = HeterogeneousToeplitz()
 ```
 
 
-As a repeated effect, see the note in [`TOEP`](@ref): the lag follows the
+As a repeated effect, see the note in [`Toeplitz`](@ref): the lag follows the
 effect's level indices, so every level must occur at most once within a subject,
-and [`TOEPHP`](@ref) is the row-position alternative. Note that `TOEPHP` is a
+and [`HeterogeneousToeplitzParameterized`](@ref) is the row-position alternative. Note that `TOEPHP` is a
 hybrid - its variances are indexed by level but its correlations by row
 position - so on incomplete data it shifts the lags while keeping the per-level
 variances.
@@ -310,7 +310,7 @@ Heterogeneous toeplitz covariance type with parameter p, (number of bands = p - 
 TOEPHP(p) = HeterogeneousToeplitzParameterized(p)
 
 As a repeated effect the variances are indexed by level but the correlations by
-**row position**, so a missing occasion shifts the lags. See [`TOEPH`](@ref) for
+**row position**, so a missing occasion shifts the lags. See [`HeterogeneousToeplitz`](@ref) for
 the fully level-indexed alternative.
 
 """

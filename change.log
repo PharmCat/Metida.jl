@@ -1,3 +1,15 @@
+v0.17.4
+  * coeftable supports explicit Satterthwaite, containment, residual and Kenward–Roger DDF; the z default remains for 0.17 compatibility
+  * the provided-beta inference path now shares the block Cholesky kernel with REML
+  * Hessian diagnostics identify non-identifiable covariance directions, including lazy inference after fit!(hes = false)
+  * Kenward–Roger covariance and DDF are available through vcov_kr, dof_kr and ddf = :kr; unresolved SPSS parity cases remain registered
+  * TOEPH off-diagonal W is independently verified by full ForwardDiff; the SPSS disagreement is recorded as an expected mismatch instead of a broken Metida check
+  * the Kenward–Roger second-derivative identity is verified for s10_linc; the SPSS adjusted-covariance difference is recorded as an expected mismatch rather than an implementation defect
+  * LSMeans covariate and interaction references are imported from the full SPSS 28 run at binary precision; the corresponding broken marker is resolved
+  * rank-deficient LSMeans contrasts are evaluated in the retained basis, so QR pivot choice no longer changes estimability or standard errors across platforms
+  * the supplied-beta REML and ML criteria are documented and pinned by algebraic identities without changing their numerical paths
+  * Documenter cross-references use documented canonical covariance constructors and the BAND modifier is included in the API manual
+
 v0.14.4
   * optimizations
   
