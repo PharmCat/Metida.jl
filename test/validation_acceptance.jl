@@ -95,11 +95,13 @@ end
 # прогоном этого же блока под обычным DefaultTestSet: структура воспроизводит
 # категории отчёта — include внутри acceptance_run, вложенные `@testset`,
 # явный Test.DefaultTestSet, циклический `@testset for` и ошибка вне `@test`.
+# Alias DT нужен Julia 1.10: её парсер принимает тип только standalone symbol.
 @testset "AccTestSet equals standard Test accounting" begin
     acceptance_reset!()
     dir = mktempdir()
     open(joinpath(dir, "synthetic_block.jl"); write = true) do io
         write(io, """
+        const DT = Test.DefaultTestSet
         @test 1 == 1
         @testset "inner" begin
             @test 1 == 1
@@ -108,13 +110,13 @@ end
             @test_broken 1 == 2
             @testset "deeper" begin
                 @test 1 == 1
-                @testset Test.DefaultTestSet "explicit-default" begin
+                @testset DT "explicit-default" begin
                     @test 1 == 1
                     @test 1 == 2
                 end
             end
         end
-        @testset Test.DefaultTestSet "top-default" begin
+        @testset DT "top-default" begin
             @test 1 == 1
             @test error("y") === nothing
             @testset "nested-in-default" begin

@@ -105,6 +105,13 @@ end
 ################################################################################
 #                     REML without provided β
 ################################################################################
+"""
+    reml_sweep_β(lmm, data, θ; maxthreads = ...)
+
+Evaluate profiled `-2logREML`, profiling out the fixed effects at
+`β̂(θ) = (X′V⁻¹X)⁻¹X′V⁻¹y`. The return value also contains `β̂`, `X′V⁻¹X`,
+the residual quadratic form and the success flag.
+"""
 function reml_sweep_β(lmm, data, θ::Vector{T};
                       maxthreads::Int = min(Base.Threads.nthreads(), 16)) where T
     n   = length(lmm.covstr.vcovblock)
@@ -369,6 +376,13 @@ end
 ################################################################################
 #                     REML with provided β
 ################################################################################
+"""
+    core_sweep_β(lmm, data, θ, β, n; maxthreads = 16)
+
+Compute the terms shared by the supplied-β REML and ML criteria: `log|V|`,
+`X′V⁻¹X`, `(y−Xβ)′V⁻¹(y−Xβ)` and the success flag. The caller selects the
+criterion-specific determinant and constant terms.
+"""
 function core_sweep_β(lmm, data, θ::Vector{T}, β, n; maxthreads::Int = 16) where T
     ncore = max(1, min(Base.Threads.nthreads(), n, maxthreads))
     p = lmm.rankx
@@ -382,6 +396,14 @@ function core_sweep_β(lmm, data, θ::Vector{T}, β, n; maxthreads::Int = 16) wh
     return θ₁, θ₂, θ₃, noerror
 end
 ###
+"""
+    reml_sweep_β(lmm, data, θ, β; kwargs...)
+
+Evaluate the extended `-2logREML` criterion at the supplied `β`, retaining
+`log|X′V⁻¹X|` and the `(N − p) log 2π` constant. This is not the ML criterion.
+At `β = β̂(θ)` it equals the profiled REML result; for genuinely known β use
+`m2logml(lmm, β, θ)` instead.
+"""
 function reml_sweep_β(lmm, data, θ::Vector{T}, β; kwargs...) where T
     n             = length(lmm.covstr.vcovblock)
     N             = length(lmm.data.yv)

@@ -268,7 +268,7 @@ end
 """
     m2logreml(lmm::LMM, θ = theta(lmm); maxthreads::Int = num_cores())
 
--2 logREML
+Evaluate profiled `-2logREML`, with the fixed effects profiled out at `β̂(θ)`.
 """
 function m2logreml(lmm::LMM, θ = theta(lmm); maxthreads::Int = num_cores())
     if θ == theta(lmm)
@@ -290,7 +290,12 @@ end
 """
     m2logml(lmm::LMM, β = coef(lmm), θ = theta(lmm); maxthreads::Int = num_cores())
 
--2 logML
+Evaluate `-2logML` at the supplied `β` and `θ` as
+`log|V| + (y−Xβ)′V⁻¹(y−Xβ) + N log 2π`.
+
+Unlike the provided-β form of `reml_sweep_β`, this criterion has no
+`log|X′V⁻¹X|` term and uses `N`, not `N − p`, in the constant. It is therefore
+the appropriate criterion when `β` is genuinely known rather than profiled out.
 """
 function m2logml(lmm::LMM, β = coef(lmm), θ = theta(lmm); maxthreads::Int = num_cores())
     c             = length(lmm.data.yv)*log(2π)
@@ -301,7 +306,7 @@ end
 """
     logml(lmm::LMM, beta = coef(lmm), θ = theta(lmm); maxthreads::Int = num_cores())
 
-logML
+Evaluate `logML` at the supplied `beta` and `θ`, equal to `-m2logml(...) / 2`.
 """
 function logml(lmm::LMM, beta = coef(lmm), θ = theta(lmm); maxthreads::Int = num_cores())
     return -m2logml(lmm, beta, θ; maxthreads = maxthreads)/2

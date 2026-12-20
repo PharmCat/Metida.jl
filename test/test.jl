@@ -145,6 +145,18 @@ end # 1
     @refcheck "api_refmodel.m2logml"   Metida.m2logml(lmm)
     @refcheck "api_refmodel.m2logml.2" Metida.m2logml(lmm, coef(lmm))
     @refcheck "api_refmodel.m2logml.3" Metida.m2logml(lmm, coef(lmm), Metida.theta(lmm); maxthreads = 8)
+
+    # Provided β не превращает расширенный REML-критерий в ML.
+    θa = Metida.theta(lmm)
+    βa = 0.75 .* coef(lmm) .+ 0.11
+    dva = Metida.LMMDataViews(lmm)
+    ra = Metida.reml_sweep_β(lmm, dva, θa, βa)
+    ma = Metida.m2logml(lmm, βa, θa)
+    penalty = logdet(ra[2]) - Metida.rankx(lmm) * log(2π)
+    @refprop "provided-β REML вычислен на произвольном β" ra[4]
+    @refrel "REML - ML = log|X′V⁻¹X| - p·log2π при том же β" ra[1] - ma penalty 1E-8
+    rhat = Metida.reml_sweep_β(lmm, dva, θa, coef(lmm))
+    @refrel "при β = β̂(θ) provided-β REML совпадает с профильным" rhat[1] Metida.m2logreml(lmm) 1E-8
  
     @refcheck "api_refmodel.theta" Metida.theta(lmm)
     @refrel "lmm.θ - алиас theta(lmm) через getproperty" lmm.θ Metida.theta(lmm)

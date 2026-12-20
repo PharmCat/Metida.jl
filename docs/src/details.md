@@ -99,6 +99,35 @@ Quantities exposed to the user:
 \texttt{logreml} = \ell_R = -\tfrac{1}{2}\,(-2\ell_R)
 ```
 
+### 2.1 REML and ML at a supplied β
+
+The shared kernel `core_sweep_β` evaluates the quadratic form at any supplied ``β``:
+
+```math
+\theta_3(\beta) = (y-X\beta)^{\prime}V^{-1}(y-X\beta).
+```
+
+It also returns ``\theta_1 = \log|V|`` and ``\theta_2 = X^{\prime}V^{-1}X``.
+The two criteria assembled from these terms are not interchangeable:
+
+```math
+-2\ell_M(\theta,\beta) = \theta_1 + \theta_3(\beta) + N\log 2\pi,
+```
+```math
+-2\ell_R(\theta,\beta) = \theta_1 + \log|\theta_2| + \theta_3(\beta)
+                         + (N-p)\log 2\pi.
+```
+
+Consequently, at the same ``(\theta,\beta)`` their difference is
+``-2\ell_R + 2\ell_M = \log|X^{\prime}V^{-1}X| - p\log 2\pi``.
+The supplied-β method `reml_sweep_β(lmm, data, θ, β)` is therefore not an ML evaluation.
+It is an extended REML criterion used for calculations around the fixed effects, not a separate "conditional REML likelihood".
+At ``\beta = \hat\beta(\theta)`` it coincides with the profiled REML criterion above.
+
+When ``β`` is genuinely known, the likelihood for estimating ``\theta`` is ordinary ML, available through `m2logml(lmm, β, θ)`.
+Conversely, a current ``β`` used in the REML optimization or AI/scoring path does not justify dropping the ``\log|X^{\prime}V^{-1}X|`` term.
+Doing so would change the objective and its optimum in ``\theta``.
+
 ---
 
 ## 3. What actually has to be computed
