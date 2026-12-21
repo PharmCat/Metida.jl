@@ -328,7 +328,7 @@ function Base.show(io::IO, lmm::LMM)
         for i = 1:lmm.covstr.tl
             if mx[i, 3] == :var mx[i, 4] = round.(mx[i, 4]^2, sigdigits = 6) end
         end
-        pretty_table(io, mx; show_header = false, alignment=:l, tf = tf_borderless)
+        _show_borderless_table(io, mx)
     else
         if !any(x-> x.type == :ERROR, lmm.log)
             println(io, "Not fitted.")

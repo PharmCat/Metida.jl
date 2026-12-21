@@ -1750,6 +1750,8 @@ end
 end
 
 
+include("showutils.jl")
+
 include("test_acov_band_block.jl")
 
 include("test_rtoe.jl")
