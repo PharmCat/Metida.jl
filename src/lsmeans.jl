@@ -359,7 +359,7 @@ function Base.show(io::IO, t::LSMeansTable)
         push!(cols, t.estimable); push!(names, :Estimable)
     end
     mx = metida_table(cols...; names = Tuple(names))
-    PrettyTables.pretty_table(io, mx; tf = PrettyTables.tf_compact)
+    _show_compact_table(io, mx)
     any(!, t.estimable) &&
         println(io, "  rows marked not estimable are outside the row space of X")
     known || println(io, "  the number of observations per row is unknown: a factor ",

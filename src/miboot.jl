@@ -790,7 +790,7 @@ function Base.show(io::IO, mr::MILMMResult)
             βtv[c] = σ²[c] + (1 + 1/lmmn)*βii[c]
         end
         mt = metida_table(coefnames(mr.milmm.lmm),  β, σ², βii, βtv, sqrt.(βtv); names = (Symbol("Coef. name"), Symbol("β"), Symbol("σ²"), Symbol("Inter-σ²"), Symbol("Total σ²"), Symbol("Total Std. Error")))
-        show(io, mt)
+        _show_compact_table(io, mt)
     end
 end
 
@@ -852,7 +852,7 @@ function Base.show(io::IO, br::BootstrapResult)
         println(io, "")
         println(io, "β")
         mt = metida_table(br.cn, br.beta, β, vβ, cil, ciu; names = (Symbol("Coef. name"), Symbol("β"), Symbol("Mean(β)"), Symbol("Var(β)"), Symbol("Upper 2.5 P"), Symbol("Lower 2.5 P")))
-        show(io, mt)
+        _show_compact_table(io, mt)
 
         ci = confint(br; level=0.95, method=:bp, metric = :sd, delrml = false)
         cil = getindex.(ci, 1)
@@ -860,7 +860,7 @@ function Base.show(io::IO, br::BootstrapResult)
         println(io, "")
         println(io, "σ²")
         mt = metida_table(br.cn, br.se .^ 2,  σ², vσ², cil, ciu; names = (Symbol("Coef. name"), Symbol("σ²"), Symbol("Mean(σ²)"), Symbol("Var(σ²)"), Symbol("Upper 2.5 P"), Symbol("Lower 2.5 P")))
-        show(io, mt)
+        _show_compact_table(io, mt)
 
         ci = confint(br; level=0.95, method=:bp, metric = :theta, delrml = false)
         cil = getindex.(ci, 1)
@@ -868,7 +868,7 @@ function Base.show(io::IO, br::BootstrapResult)
         println(io, "")
         println(io, "θ")
         mt = metida_table(thetanames, br.theta, θ, vθ, cil, ciu; names = (Symbol("Names"), Symbol("θ"), Symbol("Mean(θ)"), Symbol("Var(θ)"), Symbol("Upper 2.5 P"), Symbol("Lower 2.5 P")))
-        show(io, mt)
+        _show_compact_table(io, mt)
     end
 end
 

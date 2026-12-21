@@ -88,5 +88,5 @@ end
 function Base.show(io::IO, et::EstimateTable)
     println(io, "  Estiamte")
     mx = metida_table(et.name,  et.estimate, et.se, et.df, et.t, et.pval, et.level, et.cil, et.ciu; names = (:Name, :Estimate, :SE, :DF, :t, :pval, :Level, :LCI, :UCI))
-    PrettyTables.pretty_table(io, mx; tf = PrettyTables.tf_compact)
+    _show_compact_table(io, mx)
 end

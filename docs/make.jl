@@ -5,6 +5,7 @@ makedocs(
     modules = [Metida],
     sitename = "Metida.jl",
     authors = "Vladimir Arnautov",
+    repo = "https://github.com/PharmCat/Metida.jl",
     pages = [
         "Home" => "index.md",
         "User guide" => [
