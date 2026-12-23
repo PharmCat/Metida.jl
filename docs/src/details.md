@@ -2,8 +2,8 @@
 
 The solution to the mixed model equations is a maximum likelihood estimate when the distribution of the errors is normal. Maximum likelihood estimates are based on the probability model for the observed responses. In the probability model the distribution of the responses is expressed as a function of one or more parameters. PROC MIXED in SAS used restricted maximum likelihood (REML) approach by default. REML equation can be described with following (Henderson,  1959;Laird et.al. 1982; Jennrich 1986; Lindstrom & Bates, 1988; Gurka et.al 2006).
 
-Metida.jl using optimization with Optim.jl package (Newton's Method) by default.  Because variance have only positive values and ρ is limited as -1 ≤ ρ ≤ 1 in Metida.jl "link" function is used. Exponential values is optimizing in variance part and ρ is linked with sigmoid function.
-All steps perform with differentiable functions with forward automatic differentiation using ForwardDiff.jl package. Also [MetidaNLopt.jl](https://github.com/PharmCat/MetidaNLopt.jl) and [MetidaCu.jl](https://github.com/PharmCat/MetidaCu.jl) available for optimization with NLopt.jl and solving on CUDA GPU. Sweep algorithm using for variance-covariance matrix inversing in REML calculation.
+Metida.jl uses Optim.jl with Newton's method by default. Link functions map positive variance parameters and bounded correlations to an unconstrained optimization space.
+The main REML path uses block Cholesky factorizations and triangular solves without explicitly forming the inverse marginal covariance. ForwardDiff.jl provides differentiation through the same implementation. [MetidaNLopt.jl](https://github.com/PharmCat/MetidaNLopt.jl) and [MetidaCu.jl](https://github.com/PharmCat/MetidaCu.jl) provide optional NLopt and CUDA backends.
 
 ## 1. Model and notation
 
@@ -40,7 +40,7 @@ point on the reduced ``X`` given by `lmm.pivotvec` is used everywhere, and
 
 The unknown parameters include the regression parameters in ``\beta`` and covariance parameters in ``\theta``.
 
-Estimation of these model parameters relies on the use of a Newton-Ralphson (by default) algorithm. When we use either algorithm for finding REML solutions, we need to compute ``V^{-1}`` and its derivatives with respect to ``\theta``, which are computationally difficult for large ``n``, therefor SWEEP (see https://github.com/joshday/SweepOperator.jl) algorithm used to meke oprtimization less computationaly expensive.
+Estimation uses Newton's method by default. The implementation evaluates the REML criterion through block factorizations and triangular solves, so ``V^{-1}`` is never materialized. The historical sweep implementation remains in `sweep.jl`, but is not used on the main REML path.
 
 ### Notation summary
 

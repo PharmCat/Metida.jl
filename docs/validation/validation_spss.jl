@@ -341,8 +341,9 @@ const SP_DD_TOEP = SPSSRun(
      0.02244 0.00173 0.00082 0.00760],
     [1, 2, 3, 4])
 
-# TOEPH: диагональ W сверяется (0.67 %), внедиагональные — под broken,
-# обоснование в шапке файла. Синтаксис внешнего прогона: spss/devday_toeph.sps.
+# TOEPH: диагональ W сверяется (0.67 %). Внедиагональные элементы — expected
+# mismatch: полный ForwardDiff подтверждает Metida, а не SPSS-значение.
+# Синтаксис внешнего прогона: spss/devday_toeph.sps.
 const SP_DD_TOEPH = SPSSRun(
     "devday TOEPH(device|subj&day)  [COVTYPE(TPH)]",
     _dd(Metida.TOEPH), 989.00218,
@@ -756,7 +757,7 @@ end
     #        эффект        Metida сейчас     SPSS
     #        sequence        2.47219        2.97523
     #        period          5.14095        9.49189
-    #        formulation       NaN         13.24997
+    #        formulation     1.65399       13.24997
     #
     # ПОЧЕМУ РАСХОДИТСЯ, и чего не хватает, чтобы сойтись.
     #

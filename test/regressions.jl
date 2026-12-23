@@ -727,6 +727,46 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         end
     end
 
+    # ------------------------------------------- categorical contrasts shim --
+    @testset "    categorical contrasts compatibility" begin
+        x = categorical(["b", "a", "c", "b"], levels = ["c", "b", "a"], ordered = true)
+        lev = levels(x)
+        cmd = StatsModels.ContrastsMatrix(StatsModels.DummyCoding(base = "b"), lev)
+        cmf = StatsModels.ContrastsMatrix(StatsModels.FullDummyCoding(), lev)
+        @test cmd.matrix == [1.0 0.0; 0.0 0.0; 0.0 1.0]
+        @test cmd.coefnames == ["c", "a"]
+        @test cmd.levels == ["c", "b", "a"]
+        @test cmf.matrix == [1.0 0.0 0.0; 0.0 1.0 0.0; 0.0 0.0 1.0]
+        @test cmf.coefnames == ["c", "b", "a"]
+        @test cmf.levels == ["c", "b", "a"]
+
+        df = copy(df0)
+        df.formulation = categorical(df.formulation, levels = ["2", "1"], ordered = true)
+        lmm = Metida.LMM(@formula(var ~ sequence + period + formulation), df;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        @test coefnames(lmm)[end] == "formulation: 1"
+        @test modelmatrix(lmm)[:, end] == Float64.(df.formulation .== "1")
+        Metida.fit!(lmm)
+        @test Metida.isfitted(lmm)
+        ls = Metida.lsmeans(lmm, :formulation)
+        @test ls.levels == [["2"], ["1"]]
+        @test occursin("formulation: 1", sprint(show, lmm))
+
+        df.numcat = categorical(mod.(1:nrow(df), 3))
+        lmmnum = Metida.LMM(@formula(var ~ numcat), df;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        @test coefnames(lmmnum) == ["(Intercept)", "numcat: 1", "numcat: 2"]
+        @test size(modelmatrix(lmmnum), 2) == 3
+
+        dfm = copy(df)
+        allowmissing!(dfm, :var)
+        dfm.var[1] = missing
+        lmmm = Metida.LMM(@formula(var ~ formulation), dfm;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        @test nobs(lmmm) == nrow(dfm) - 1
+        @test size(modelmatrix(lmmm), 1) == nrow(dfm) - 1
+    end
+
     # ------------------------------------------------------------ maxthreads --
     # `fit!(lmm; maxthreads = n)` had no effect: REMLOptObjective called
     # reml_sweep_β without forwarding the value.
@@ -857,19 +897,15 @@ end
     # 1.509e-6 from `Chisq(1)` against 0.01483 from `t(3.191)`, a factor of
     # 9828 across the six coefficients.
     #
-    # An optional `ddf` keyword now provides a t-based table with a DF column;
-    # the default remains z for compatibility until 0.18.0. SPSS prints
+    # An optional `ddf` keyword provides a t-based table with a DF column;
+    # the default remains z for compatibility in the 0.17 series. SPSS prints
     # `t` and `df` in its own fixed-effects table, which is what
     # `validation_spss.jl` §4 compares against - through `coef`, `stderror` and
     # `dof_satter`, not through `coeftable`.
     #
-    # WHERE THIS CAME FROM AND WHAT HAPPENS TO IT: the `z` / `Chisq(1)` form is
-    # MixedModels.jl's default, which `coeftable` followed. The decision is to
-    # bring the two conventions together - `coeftable` and `confint` should
-    # describe the same coefficients the same way - and to do it in **0.18.0**,
-    # because changing the default distribution changes printed output for
-    # every user and that belongs in a breaking release. Until then this is a
-    # live defect and not a patch.
+    # The `z` / `Chisq(1)` form follows MixedModels.jl's default. Changing the
+    # default distribution changes printed output for every user, so the current
+    # deviation is retained in the 0.17 compatibility series.
     @testset "    coeftable and confint use different reference distributions" begin
         m = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
                 random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))

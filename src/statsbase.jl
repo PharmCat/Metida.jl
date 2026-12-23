@@ -111,11 +111,14 @@ function coef_(lmm::LMM)
     return lmm.result.beta
 end
 """
-    StatsBase.coefnames(lmm::LMM) = StatsBase.coefnames(lmm.mf)
+    StatsBase.coefnames(lmm::LMM)
 
-Coefficients names.
+Fixed-effect coefficient names in model-matrix column order, returned as a vector.
 """
-StatsBase.coefnames(lmm::LMM) = StatsBase.coefnames(lmm.f)[2]
+function StatsBase.coefnames(lmm::LMM)
+    names = StatsBase.coefnames(lmm.f)[2]
+    return names isa AbstractString ? [names] : collect(names)
+end
 
 """
     StatsBase.nobs(lmm::LMM)
