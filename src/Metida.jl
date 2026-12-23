@@ -5,11 +5,11 @@
 __precompile__()
 module Metida
 using ProgressMeter, LinearAlgebra, ForwardDiff, DiffResults, Random, Optim, LineSearches, MetidaBase#, SparseArrays#, Polyester#, LoopVectorization
-import StatsBase, StatsModels, Distributions
+import StatsBase, StatsModels, Distributions, CategoricalArrays
 
-import MetidaBase: CategoricalArrays, Tables, MetidaModel, AbstractCovarianceStructure, AbstractCovmatMethod, AbstractCovarianceType, AbstractLMMDataBlocks, MetidaTable, metida_table, indsdict!
+import MetidaBase: Tables, MetidaModel, AbstractCovarianceStructure, AbstractCovmatMethod, AbstractCovarianceType, AbstractLMMDataBlocks, MetidaTable, metida_table, indsdict!
 
-import MetidaBase.CategoricalArrays: CategoricalArray, AbstractCategoricalVector
+import CategoricalArrays: CategoricalArray, CategoricalVector, AbstractCategoricalVector, unwrap
 
 import Distributions: Normal, TDist, FDist, Chisq, MvNormal, FullNormal, ccdf, cdf, quantile
 import LinearAlgebra: checksquare, BlasFloat

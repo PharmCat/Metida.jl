@@ -614,11 +614,11 @@ function known_defects()
             "docs/validation/validation_spss.jl §7",
         ],
         "Reported as" => [
-            "compatibility decision / 0.18.0", "expected mismatch (verified)", "test_broken",
+            "compatibility decision / 0.17", "expected mismatch (verified)", "test_broken",
             "expected mismatch (mmrm identity verified)", "test_broken",
         ],
         "Impact" => [
-            "Optional ddf = :satter is available; the z default remains until 0.18.0",
+            "Optional ddf = :satter is available; the z default remains in the 0.17 series",
             "Expected mismatch: full ForwardDiff verifies W; SPSS disagreement is documented, not a Metida failure",
             "Expected boundary DF remains broken",
             "D2Phi identity holds within 5e-14 after reference conversion; SPSS adjusted covariance differs and is recorded as an expected mismatch",

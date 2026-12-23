@@ -101,9 +101,6 @@ struct LMM{T <: AbstractFloat, W <: Union{LMMWts, Nothing}} <: MetidaModel
 
         assign = StatsModels.asgn(f) 
 
-        #mf     = ModelFrame(f, sch, data, MetidaModel)
-        #mf     = ModelFrame(model, data; contrasts = contrasts)
-        #mm     = ModelMatrix(mf)
         nfixed = fixedeffn(f)
         if repeated === nothing
             repeated = NOREPEAT
@@ -119,7 +116,6 @@ struct LMM{T <: AbstractFloat, W <: Union{LMMWts, Nothing}} <: MetidaModel
                 lmmlog!(lmmlog, 1, LMMLogMsg(:WARN, "Repeated effect not a constant, but covariance type is SI. "))
             end
         end
-        #rmf = response(mf)
         if !(eltype(rmf) <: AbstractFloat) @warn "Response variable not <: AbstractFloat" end 
 
         coefn = size(lmf, 2)
@@ -380,9 +376,3 @@ function Base.getproperty(x::LMM, s::Symbol)
     end
     return getfield(x, s)
 end
-
-#=
-function Base.convert(::Type{StatsModels.TableRegressionModel}, lmm::LMM)
-    StatsModels.TableRegressionModel(lmm, lmm.mf, lmm.mm)
-end
-=#

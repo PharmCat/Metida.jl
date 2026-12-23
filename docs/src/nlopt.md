@@ -13,10 +13,10 @@ Using:
 
 ```
 using Metida, MetidaNLopt, StatsBase, StatsModels, CSV, DataFrames
-df = CSV.File(dirname(pathof(Metida))*"\\..\\test\\csv\\df0.csv") |> DataFrame
+df = CSV.File(joinpath(dirname(pathof(Metida)), "..", "test", "csv", "df0.csv")) |> DataFrame
 lmm = LMM(@formula(var ~ sequence + period + formulation), df;
 random   = VarEffect(@covstr(formulation|subject), CSH),
-repeated = VarEffect(@covstr(formulation|subject), VC))
+repeated = VarEffect(@covstr(formulation|subject), DIAG))
 fit!(lmm; solver = :nlopt)
 ```
 

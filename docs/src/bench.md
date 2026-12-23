@@ -1,5 +1,9 @@
 # Benchmark
 
+!!! warning "Historical results"
+    These measurements were recorded for the package versions listed below and are not a benchmark of the
+    current release. No new measurements were made while reorganizing this documentation.
+
 ### System
 
 * CPU: Ryzen 5950x

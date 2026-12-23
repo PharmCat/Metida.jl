@@ -293,7 +293,7 @@ contrast under this fit.
     DDF. On small samples this understates ``p``-values. Use
     `coeftable(lmm; ddf = :satter)`, `estimate`, `confint` or `typeiii` for
     inference with explicit degrees of freedom. The default is retained for
-    compatibility in the 0.17 series and is planned to change in 0.18.0.
+    compatibility in the 0.17 series.
 
 Single-coefficient hypotheses use the ``t`` distribution with the DDF from §5;
 multi-row hypotheses use ``F(k, \mathrm{DDF})`` with the DDF from §6 and

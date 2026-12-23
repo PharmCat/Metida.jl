@@ -50,9 +50,6 @@ struct MILMM{T} <: MetidaModel
         lmmlog       = Vector{LMMLogMsg}(undef, 0)
         rmf, lmf     = modelcols(lmm.f, data)
 
-        #mf           = ModelFrame(lmm.f, lmm.mf.schema, data, MetidaModel)
-        #mm           = ModelMatrix(mf)
-        #mmf          = mm.m
 
         lmmdata      = LMMData(lmf, data[rv])
         covstr       = CovStructure(lmm.covstr.random, lmm.covstr.repeated, data)
