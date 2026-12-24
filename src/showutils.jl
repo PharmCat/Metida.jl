@@ -59,6 +59,11 @@ function _row_widths(rows, widths::Vector{Int})
 end
 
 function _show_compact_table(io::IO, table; header = nothing)
+    if isdefined(MetidaBase, :show_table)
+        return MetidaBase.show_table(io, table; header = header,
+            type_formatter = _compact_type_str, value_style = :compact,
+            alignment = :right, border = :compact)
+    end
     columns = Tables.columns(table)
     column_names = collect(Symbol, Tables.columnnames(columns))
     column_data = [Tables.getcolumn(columns, name) for name in column_names]
@@ -85,6 +90,10 @@ function _show_compact_table(io::IO, table; header = nothing)
 end
 
 function _show_borderless_table(io::IO, matrix::AbstractMatrix)
+    if isdefined(MetidaBase, :show_table)
+        return MetidaBase.show_table(io, matrix; types = nothing,
+            value_style = :compact, alignment = :left, border = :none)
+    end
     rows = [[_show_cell_string(io, matrix[i, j]) for j in axes(matrix, 2)]
             for i in axes(matrix, 1)]
     widths = _row_widths(rows, zeros(Int, size(matrix, 2)))

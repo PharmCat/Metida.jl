@@ -787,7 +787,7 @@ Some of it is covered through an equivalence, some of it is an open item.
     objective function, the estimates and their standard errors.
   * `ACOV`, `BAND`, `SWC` and the spatial structures have no outside reference
     quoted. This is an open item, listed in
-    [`docs/validation/REGISTRY.md`](https://github.com/PharmCat/Metida.jl/blob/master/docs/validation/REGISTRY.md)
+    [`devdocs/VALIDATION-REGISTRY.md`](https://github.com/PharmCat/Metida.jl/blob/master/devdocs/VALIDATION-REGISTRY.md)
     section 1.5.
   * `dof_contain` has no outside reference. Containment degrees of freedom are
     defined by the rule the software implements, so a reference value would
@@ -859,8 +859,10 @@ to the result.
     println("Every assertion in the validation files that is held open with")
     println("`@test_broken` rather than hidden behind a loose tolerance. A `!` above")
     println("points at comparisons that disagree with a reference. Kenward-Roger")
-    println("is implemented, but the s10_linc F statistics and the boundary DF of 14")
-    println("remain open and must not be read as validated behavior.\n")
+    println("is implemented; the s10_linc F statistics and boundary DF of 14 are")
+    println("documented expected mismatches. Boundary Satterthwaite follows a")
+    println("simulation-verified NaN policy rather than reproducing SPSS 13.24997.")
+    println("Only assertions listed below remain open.\n")
     brokentable()
     println("\n## Datasets\n")
     println("`dfrds` is a local name used by two files for different data: ")

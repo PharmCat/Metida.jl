@@ -5,9 +5,9 @@
 __precompile__()
 module Metida
 using ProgressMeter, LinearAlgebra, ForwardDiff, DiffResults, Random, Optim, LineSearches, MetidaBase#, SparseArrays#, Polyester#, LoopVectorization
-import StatsBase, StatsModels, Distributions, CategoricalArrays
+import StatsBase, StatsModels, Distributions, CategoricalArrays, CPUSummary, Tables
 
-import MetidaBase: Tables, MetidaModel, AbstractCovarianceStructure, AbstractCovmatMethod, AbstractCovarianceType, AbstractLMMDataBlocks, MetidaTable, metida_table, indsdict!
+import MetidaBase: MetidaModel, AbstractCovarianceStructure, AbstractCovmatMethod, AbstractCovarianceType, AbstractLMMDataBlocks, MetidaTable, metida_table, indsdict!
 
 import CategoricalArrays: CategoricalArray, CategoricalVector, AbstractCategoricalVector, unwrap
 
@@ -46,7 +46,7 @@ bootstrap
 
 export coef, coefnames, coeftable, crossmodelmatrix, confint, nobs, dof_residual, dof, loglikelihood, aic, bic, aicc, isfitted, islinear, vcov, stderror, modelmatrix, response
 
-num_cores() = Int(MetidaBase.num_cores())
+num_cores() = Int(CPUSummary.num_cores())
 
 const LDCORR = sqrt(eps())
 const LOGLDCORR = log(sqrt(eps()))

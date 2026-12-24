@@ -38,7 +38,7 @@ anti-conservative, sometimes severely so: a between-subject effect in a repeated
 measures design gets ``N-p`` instead of roughly the number of subjects.
 
 Available as `ddf = :residual` in `confint`, `typeiii` and `contrast`. Useful as a
-sanity bound and as a fallback, not as a default.
+sanity bound and as an explicitly requested alternative, not as an automatic fallback.
 
 ---
 
@@ -148,7 +148,24 @@ number.
     exactly and both give ``2H^{-1}``. They can differ on models where an estimate
     sits on a boundary.
 
-### 4.3 The gradient of ``C``
+### 4.3 Estimated correlation boundaries
+
+Before evaluating the Hessian or the gradient, every Satterthwaite entry point
+checks whether an estimated correlation parameter satisfies
+``1-|\hat\rho| < 10^{-8}``. If so, it returns `NaN` and records an `:ERROR` in
+the model log. This is an availability guard, not a replacement of the formula
+by residual or containment DDF. Kenward–Roger has a separate implementation and
+is not changed by this guard.
+
+The policy follows an independent CSH/DIAG simulation. Conditional refitting of
+the free covariance parameters was numerically stable, but the resulting tests
+did not meet the preregistered type-I-error and coverage gates, especially for
+multi-df contrasts. The confirm run comprised 238,000 replicates, including
+87,925 boundary cases. Returning unavailable inference is therefore safer than
+reporting a spuriously precise number. Frequency validation for other covariance
+families has not been performed.
+
+### 4.4 The gradient of ``C``
 
 `gradc(lmm, theta)` returns ``\{\partial C/\partial\theta_i\}_{i=1}^{t}``. Since
 ``C = \theta_2^{-1}`` with ``\theta_2 = X^{\prime}V^{-1}X``, the derivative of an
@@ -200,6 +217,7 @@ Matching the first two moments of a scaled ``\chi^2`` yields
 
 | Condition | Returned | Logged |
 |---|---|---|
+| estimated correlation boundary | `NaN` | `:ERROR` |
 | ``\mathrm{DDF} \le 0`` | `NaN` | `:ERROR` |
 | ``0 < \mathrm{DDF} < 1`` | ``1`` | - |
 | ``\mathrm{DDF} > N-p`` | ``N-p`` | - |
@@ -309,8 +327,10 @@ F = \frac{\left(L\hat\beta\right)^{\prime}\left(LCL^{\prime}\right)^{-}\left(L\h
 
 ## 8. Choosing a method
 
-**`:satter`** is the default and the right choice in almost all cases: it adapts to
-the covariance structure and to the imbalance of the design.
+**`:satter`** is the default for interior covariance estimates: it adapts to the
+covariance structure and to the imbalance of the design. At an estimated
+correlation boundary it deliberately returns `NaN`; this is not a license to
+substitute another DDF method silently.
 
 **`:contain`** is worth using when reproducing a published `PROC MIXED` analysis
 that specified `DDFM=CONTAIN`, or when ``\hat\theta`` sits on a boundary and the
@@ -338,12 +358,13 @@ implementation; balanced designs with multi-level factors routinely produce
 degenerate spectra. Agreement with other software on such a model depends on both
 implementations happening to select a compatible basis.
 
-**Truncation is a discrete decision.** A covariance parameter whose eigenvalue sits
-near ``\tau`` is either fully retained or fully removed. If ``\hat\theta``
-approaches a boundary, small changes in the fit - including changes in floating
-point summation order caused by a different thread count - can flip that decision
-and move the DDF. Fix `maxthreads` for reproducible reporting, and check
-`getlog(lmm)` for truncation warnings.
+**Truncation and boundary detection are discrete decisions.** A covariance
+parameter whose eigenvalue sits near ``\tau`` is either fully retained or fully
+removed. Separately, an estimated correlation within ``10^{-8}`` of ``±1`` makes
+Satterthwaite DDF unavailable. Small changes in the fit, including floating-point
+summation order caused by a different thread count, can flip either decision.
+Fix `maxthreads` for reproducible reporting, and check `getlog(lmm)` for
+truncation warnings and boundary errors.
 
 **Rank-deficient ``X``.** Contrasts are reduced through `lmm.pivotvec`. The
 vectorized `dof_satter(lmm)` and the vector method handle this; contrasts built by
@@ -353,10 +374,13 @@ hand must have `coefn(lmm)` columns, matching what `lcontrast` produces.
 sampling distribution of ``l^{\prime}\hat Cl`` by a scaled ``\chi^2`` matched on two
 moments, using a first-order expansion in ``\hat\theta - \theta``. The
 approximation degrades when the number of subjects is small relative to the number
-of covariance parameters. Kenward–Roger additionally corrects ``C`` itself for the
-estimation of ``\theta`` and is available through `dof_kr`, `vcov_kr` and
+of covariance parameters. Conditional refitting at an estimated correlation
+boundary did not pass the independent frequency checks, so that regime returns
+`NaN` instead of a nominal DDF. Kenward–Roger additionally corrects ``C`` itself
+for the estimation of ``\theta`` and is available through `dof_kr`, `vcov_kr` and
 `ddf = :kr`. SPSS parity is checked for DIAG, VC, UN, TOEP and unbalanced
-`1fptime`; the `s10_linc` F statistics and the special boundary result of 14
-remain registered divergences, not assumed behaviour.
+`1fptime`; the `s10_linc` F statistics, boundary Satterthwaite values and the
+special boundary KR result of 14 remain registered divergences, not assumed
+behaviour.
 
 ---

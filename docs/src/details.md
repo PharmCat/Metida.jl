@@ -706,7 +706,7 @@ No explicit matrix inverse is computed anywhere on this path.
 | # | Decomposition | Where | Purpose |
 |---|---|---|---|
 | 8 | Symmetric eigendecomposition of ``LCL^{\prime}`` | `dof_satter_` (matrix form) | Satterthwaite for multi-df contrasts |
-| 9 | Cholesky / pseudo-inverse of ``H`` | `getinvhes` | asymptotic covariance ``2H^{-1}`` of ``\hat\theta`` |
+| 9 | Cholesky / pseudo-inverse of ``H`` | `getinvhes` | asymptotic covariance ``2H^{-1}`` of ``\hat\theta``; Satterthwaite returns `NaN` before this step at an estimated correlation boundary |
 | 10 | SVD (via `rank`, `pinv`) | `fvalue`, `typeiii`, `lcontrast` | contrast rank and generalized inverse of ``LCL^{\prime}`` |
 | 11 | Inverse of ``X^{\prime}V^{-1}X`` | `vcov` | reported covariance of ``\hat\beta`` |
 | 12 | Cholesky of ``V_i`` | `rand`, `bootstrap` | sampling from ``\mathcal{N}(X\beta, V_i)`` |

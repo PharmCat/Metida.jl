@@ -3,8 +3,8 @@
 # Defect registry for Metida.jl.
 #
 #   * "Regression guards"  - defects already fixed; plain @test so a relapse fails CI.
-#   * "Known defects"      - defects confirmed to be live; @test_broken so that an
-#                            unexpected pass is the signal to promote the assertion.
+#   * "Resolved diagnostics and 0.17 compatibility policies" - fixed behavior
+#     and documented compatibility decisions, kept as plain regression tests.
 #   * "Static source checks" - lint-style guards for defects that cannot be reached
 #                            through the public API without contrived input.
 #
@@ -325,17 +325,10 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
     end
 
     # ------------------------------------------------------------------ M23 --
-    # dof_satter on a contrast MATRIX whose LCL' has rank 1 went through the
-    # Fai–Cornelius aggregate, where the ν > 2 filter discarded the only term:
-    # E stayed zero and 2E/(E−1) = −0 turned into NaN, while the same
-    # hypothesis passed as a VECTOR returned ν. At rank 1 the aggregate is
-    # identically ν, so the two forms must agree - and typeiii, which builds a
-    # 1×p matrix for every single-column term, must not lose the DF.
-    #
-    # The discriminating model is the boundary one of validation_spss.jl §5:
-    # there ν = 1.654 ≤ 2, which is the only regime where the filter bites. On
-    # a well-behaved model ν ≈ 5.8 and the bug is invisible, so a healthy model
-    # cannot serve as the test.
+    # A rank-1 contrast matrix and the equivalent vector must follow the same
+    # Satterthwaite path. On a healthy fit they return the same finite value.
+    # The former discriminating CSH/DIAG fit is now on a correlation boundary,
+    # where both forms must return the documented NaN instead.
     @testset "    M23: rank-1 contrast matrix equals the vector form" begin
         bnd = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
             random   = Metida.VarEffect(Metida.@covstr(formulation|subject), Metida.CSH),
@@ -344,16 +337,17 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         L = Metida.lcontrast(bnd, 4; contrasts = :typeiii)
         @test size(L, 1) == 1
         @test rank(L * bnd.result.c * L') == 1
-        dv = Metida.dof_satter(bnd, vec(L))
-        dm = Metida.dof_satter(bnd, L)
-        @test dv < 2.0                      # режим, в котором фильтр срабатывал
-        @test !isnan(dm)
-        @test dm ≈ dv atol = 1e-12
-        @test Metida.typeiii(bnd; contrasts = :typeiii).df[4] ≈ dv atol = 1e-12
-        # и на здоровой модели формы по-прежнему совпадают
+        @test isnan(Metida.dof_satter(bnd, vec(L)))
+        @test isnan(Metida.dof_satter(bnd, L))
+        @test isnan(Metida.typeiii(bnd; contrasts = :typeiii).df[4])
+
         ok = _refmodel(); Metida.fit!(ok)
         Lok = Metida.lcontrast(ok, 4; contrasts = :typeiii)
-        @test Metida.dof_satter(ok, Lok) ≈ Metida.dof_satter(ok, vec(Lok)) atol = 1e-12
+        dv = Metida.dof_satter(ok, vec(Lok))
+        dm = Metida.dof_satter(ok, Lok)
+        @test isfinite(dv)
+        @test dm ≈ dv atol = 1e-12
+        @test Metida.typeiii(ok; contrasts = :typeiii).df[4] ≈ dv atol = 1e-12
     end
 
     # ------------------------------------------------------------------ M24 --
@@ -452,6 +446,55 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         lbad[drop[1]] = 1.0
         @test !Metida.lsmestimable(lrd, lbad, P)
         @test isnan(Metida.estimate(lrd, lbad).se[1])
+    end
+
+    # ------------------------------------------------------------------ M26 --
+    # Simulation did not validate automatic constrained Satterthwaite inference
+    # at an estimated correlation boundary. The public contract is therefore
+    # unavailable DF, not a residual-DDF substitution or a numerical exception.
+    @testset "    M26: correlation boundary propagates unavailable Satterthwaite inference" begin
+        bnd = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+            random   = Metida.VarEffect(Metida.@covstr(formulation|subject), Metida.CSH),
+            repeated = Metida.VarEffect(Metida.@covstr(formulation|subject), Metida.DIAG))
+        Metida.fit!(bnd; io = IOBuffer())
+        @test 1 - Metida.theta(bnd)[3] < 1E-8
+        @test all(isnan, Metida.dof_satter(bnd))
+        @test all(isnan, Metida.dof_satter(bnd))
+        @test count(m -> m.type == :ERROR &&
+            occursin("Satterthwaite DF unavailable", m.msg), bnd.log) == 1
+
+        L = Metida.lcontrast(bnd, 4; contrasts = :typeiii)
+        t3 = Metida.typeiii(bnd; contrasts = :typeiii)
+        @test all(isfinite, t3.f)
+        @test all(isnan, t3.df) && all(isnan, t3.pval)
+        ct = Metida.contrast(bnd, L)
+        @test isnan(ct.df[1]) && isnan(ct.pval[1])
+        ctab = coeftable(bnd; ddf = :satter)
+        @test all(isnan, ctab.cols[4]) && all(isnan, ctab.cols[5])
+
+        ci = Metida.confint(bnd)
+        @test all(x -> isnan(x[1]) && isnan(x[2]), ci)
+        @test all(isnan, Metida.confint(bnd, 1))
+        est = Metida.estimate(bnd)
+        @test all(isfinite, est.estimate) && all(isfinite, est.se)
+        @test all(isnan, est.df) && all(isnan, est.pval)
+        @test all(isnan, est.cil) && all(isnan, est.ciu)
+        lsm = Metida.lsmeans(bnd, :formulation; pairwise = true)
+        @test all(lsm.estimable)
+        @test all(isfinite, lsm.means.estimate) && all(isfinite, lsm.means.se)
+        @test all(isnan, lsm.means.df) && all(isnan, lsm.means.pval)
+        @test all(isnan, lsm.pairs.df)
+
+        θ = Metida.theta(bnd)
+        β = zeros(Metida.rankx(bnd))
+        y1 = Metida.rand(StableRNG(2601), bnd, θ, β)
+        y2 = Metida.rand(StableRNG(2601), bnd, θ, β)
+        @test y1 == y2
+        @test length(y1) == Metida.nobs(bnd)
+
+        ok = _refmodel(); Metida.fit!(ok)
+        @test all(isfinite, Metida.dof_satter(ok))
+        @test all(x -> all(isfinite, x), Metida.confint(ok))
     end
 
     # ------------------------------------------------------------------ M17 --
@@ -727,6 +770,36 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         end
     end
 
+    # ------------------------------------------- final REML error logging --
+    @testset "    final REML failure is logged" begin
+        message = "The last optimization step wasn't accurate. Results can be wrong!"
+        function zero_residual_model()
+            data = (
+                var = zeros(Float64, 20),
+                subject = repeat(["s1", "s2", "s3", "s4", "s5"], inner = 4),
+            )
+            return Metida.LMM(@formula(var ~ 1), data;
+                random = Metida.VarEffect(Metida.@covstr(1 | subject), Metida.SI))
+        end
+
+        lmm = zero_residual_model()
+        io = IOBuffer()
+        Metida.fit!(lmm; iterations = 0, hes = false, verbose = 1, io = io)
+        @test Metida.reml_sweep_β(lmm, lmm.dv, Metida.theta(lmm))[5] == false
+        @test count(m -> m.type == :ERROR && m.msg == message, Metida.getlog(lmm)) == 1
+        @test isempty(String(take!(io)))
+
+        io3 = IOBuffer()
+        lmm3 = zero_residual_model()
+        Metida.fit!(lmm3; iterations = 0, hes = false, verbose = 3, io = io3)
+        @test count(m -> m.type == :ERROR && m.msg == message, Metida.getlog(lmm3)) == 1
+        @test occursin(message, String(take!(io3)))
+
+        healthy = _refmodel()
+        Metida.fit!(healthy; hes = false, io = IOBuffer())
+        @test !any(m -> m.msg == message, Metida.getlog(healthy))
+    end
+
     # ------------------------------------------- categorical contrasts shim --
     @testset "    categorical contrasts compatibility" begin
         x = categorical(["b", "a", "c", "b"], levels = ["c", "b", "a"], ordered = true)
@@ -792,7 +865,7 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
 end
 
 ################################################################################
-@testset "  Known defects - remove marker once fixed                 " begin
+@testset "  Resolved diagnostics and 0.17 compatibility policies      " begin
 ################################################################################
 
     # ------------------------------ unidentified variance diagnostics --

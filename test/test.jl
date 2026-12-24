@@ -507,11 +507,11 @@ end # 5
     @refcheck "s6_lmmc.typeiii_df.contain"  Metida.typeiii(lmmc; ddf = :contain).df
     @refcheck "s6_lmmc.dof_satter.identity" Metida.dof_satter(lmmc, idm(lmmc))
 
-    @refcheck "s8_be.dof_satter.all"      Metida.dof_satter(lmmbe)
+    @refprop "s8_be: boundary Satterthwaite DF unavailable for all coefficients" all(isnan, Metida.dof_satter(lmmbe))
     @refcheck "s8_be.dof_contain.all"     Metida.dof_contain(lmmbe)
-    @refcheck "s8_be.typeiii_df.satter"   Metida.typeiii(lmmbe; ddf = :satter).df
+    @refprop "s8_be: boundary Type III Satterthwaite DF unavailable" all(isnan, Metida.typeiii(lmmbe; ddf = :satter).df)
     @refcheck "s8_be.typeiii_df.contain"  Metida.typeiii(lmmbe; ddf = :contain).df
-    @refcheck "s8_be.dof_satter.identity" Metida.dof_satter(lmmbe, idm(lmmbe))
+    @refprop "s8_be: boundary full-rank Satterthwaite DF unavailable" isnan(Metida.dof_satter(lmmbe, idm(lmmbe)))
 
     @refcheck "s10_linc.dof_satter.all"      Metida.dof_satter(lmmli)
     @refcheck "s10_linc.dof_contain.all"     Metida.dof_contain(lmmli)
@@ -1305,20 +1305,21 @@ end
     )
     Metida.fit!(lmm)
 
-    #@test collect(Metida.confint(lmm)[6]) ≈  [0.053789444388152474, 0.23713911100102136] atol=1E-6 # v0.17.2
-    @test collect(Metida.confint(lmm)[6]) ≈  [0.05283150611443774, 0.23809704927585365] atol=1E-6
+    @test any(i -> lmm.covstr.ct[i] == :rho && 1 - abs(Metida.theta(lmm)[i]) < 1E-8,
+        eachindex(Metida.theta(lmm)))
+    @test all(isnan, Metida.confint(lmm)[6])
     anovatable = Metida.typeiii(lmm)
-    # @test anovatable.pval ≈ [3.087934998046721e-63, 0.9176105002577626, 0.6522549061162943, 0.002010933915677479] atol=1E-4 # v0.17.2
-    @test anovatable.pval ≈ [3.893289922345628e-63, 0.9176105366855528, 0.6524133797823746, 0.002503244153692245] atol=1E-4
+    @test all(isfinite, anovatable.f)
+    @test all(isnan, anovatable.df)
+    @test all(isnan, anovatable.pval)
 
     est = Metida.estimate(lmm, [0,0,0,0,0,1]; level = 0.9)
-    @test est.t[1] ≈ 3.12818 atol=1E-4
-   # @test est.pval[1] ≈ 0.0020 atol=1E-4 # v0.17.2
-    @test est.pval[1] ≈ 0.002503244153692246 atol=1E-4
-   # @test est.cil[1] ≈ 0.06863 atol=1E-4 # v0.17.2
-    @test est.cil[1] ≈ 0.06802149627020912 atol=1E-4 
-   # @test est.ciu[1] ≈ 0.2223 atol=1E-4  # v0.17.2
-    @test est.ciu[1] ≈ 0.22290705912008227 atol=1E-4
+    @test isfinite(est.estimate[1]) && isfinite(est.se[1])
+    @test isnan(est.df[1])
+    @test isnan(est.t[1])
+    @test isnan(est.pval[1])
+    @test isnan(est.cil[1])
+    @test isnan(est.ciu[1])
 
     lmm = Metida.LMM(@formula(lnpk~0+sequence+period+treatment), dfrdsfda;
     random = Metida.VarEffect(Metida.@covstr(treatment|subject), Metida.CSH),
@@ -1326,8 +1327,9 @@ end
     )
     Metida.fit!(lmm)
     anovatable = Metida.typeiii(lmm)
-    #@test anovatable.pval ≈ [0.9176105002855397, 0.6522549061174356, 0.0020109339157131302] atol=1E-4 # v0.17.2
-    @test anovatable.pval ≈ [0.9176105366858174, 0.6524133797977861, 0.0025032441543821602] atol=1E-4
+    @test all(isfinite, anovatable.f)
+    @test all(isnan, anovatable.df)
+    @test all(isnan, anovatable.pval)
 end
 
 @testset "  Model: BE RDS 1, 2X2 + UN test                           "  begin

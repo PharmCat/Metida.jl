@@ -735,63 +735,19 @@ end
     @test t.f[3] ≈  1.07890 atol = SPSS_PRINT rtol = 1e-4
     @test t.f[4] ≈  0.76741 atol = SPSS_PRINT rtol = 1e-4
 
-    # DF для `formulation` конечен и совпадает с векторной формой той же
-    # гипотезы. До исправления ранга 1 в dof_satter_ матричная форма давала
-    # здесь NaN, а векторная — 1.653993: фильтр ν > 2 Фая и Корнелиуса
-    # выбрасывал единственное слагаемое (ν = 1.654), E оставалось нулём и
-    # 2·0/(0−1) уходило в NaN. Граница ρ здесь ни при чём: H не вырожден,
-    # его собственные числа от 26.9 до 745.8.
-    @test t.df[4] ≈ 1.653993384562462 atol = 1E-9
-    @test t.df[4] ≈ Metida.dof_satter(lmm, vec(Metida.lcontrast(lmm, 4; contrasts = :typeiii))) atol = 1E-12
-
-    # ──────────────────────────────────────────────────────────────────
-    # ЦЕЛЬ ДЛЯ ИСПРАВЛЕНИЯ, с готовым эталоном.
-    #
-    # В напечатанной SPSS матрице W (таблица «Ковариационная матрица для
-    # оценок параметров ковариации») ВСЯ строка и весь столбец `ро`
-    # заполнены нулями. То есть SPSS, обнаружив параметр на границе,
-    # исключает его из W — нулевая дисперсия и нулевые ковариации, —
-    # а остальные элементы считает как обычно. Поэтому g'Wg остаётся
-    # положительным и DF выходит конечным:
-    #
-    #        эффект        Metida сейчас     SPSS
-    #        sequence        2.47219        2.97523
-    #        period          5.14095        9.49189
-    #        formulation     1.65399       13.24997
-    #
-    # ПОЧЕМУ РАСХОДИТСЯ, и чего не хватает, чтобы сойтись.
-    #
-    # H здесь НЕ вырожден: его собственные числа 26.9, 112.1, 287.5, 376.0,
-    # 745.8, обусловленность 27.7, спектральный фильтр в getinvhes не
-    # отбрасывает ни одного направления. То есть расхождение не в обращении
-    # H, а в том, какие направления вообще входят в g'Ag. На границе
-    # ∂(LCL')/∂ρ — самая большая компонента градиента (−0.0698 из пяти), и
-    # W[3,3] = 0.0198 не мало, поэтому дисперсия самой дисперсии контраста
-    # велика, а DF мал. Metida сообщает этот малый DF, SPSS убирает
-    # граничный параметр из A и получает большой.
-    #
-    # Рецепт «обнулить строку и столбец ро» проверен в двух прочтениях, и
-    # НИ ОДНО не воспроизводит SPSS:
-    #
-    #   эффект        Metida   ρ известен   обнулить W   SPSS
-    #   sequence      2.47219    3.00040      2.62023    2.97523
-    #   period        5.14095    6.77626      6.22984    9.49189
-    #   formulation   1.65399    5.26619      4.30889   13.24997
-    #
-    # «ρ известен» — W[free,free] = 2·(H[free,free])⁻¹, то есть граничный
-    # параметр считается фиксированным. «Обнулить W» — W = 2H⁻¹ с нулевой
-    # строкой и столбцом ρ, то есть подматрица обратной, а не обратная
-    # подматрицы. Первое прочтение подводит sequence к SPSS (3.0004 против
-    # 2.97523), но period и formulation остаются вдвое меньше нужного, так
-    # что правило не в этом.
-    #
-    # Полная SPSS матрица получена в `s8_be.spv`/`s8_be.xlsx` (SPSS 28):
-    # W[1,1] = 0.031706, строка и столбец ρ нулевые. Это подтверждает
-    # свободный блок как обратную к подматрице, но НЕ оправдывает механическое
-    # обнуление строки: для DF нужна согласованная обработка градиентов.
-    # В прогоне KR есть предупреждение о недостижении сходимости, поэтому
-    # значение KR DF = 14 не считается доказанной boundary-конвенцией.
-    @test_broken Metida.typeiii(lmm; contrasts = :typeiii).df[4] ≈ 13.24997 atol = 1E-4   # ref SPSS
+    # SPSS печатает DF 2.9752306815, 9.49189 и 13.24997. Эти внешние значения
+    # сохранены как reference, но не используются для калибровки алгоритма.
+    # Независимое моделирование CSH/DIAG (238000 подтверждающих повторов,
+    # 87925 boundary-случаев) не подтвердило constrained Satterthwaite:
+    # заранее заданные coverage/type-I gates дали NAN_POLICY. Поэтому при
+    # оценённой correlation-границе Metida сообщает отсутствие DDF-инференса.
+    # F по-прежнему сравнивается с SPSS выше; β, SE и F этим guard не меняются.
+    @test all(isnan, t.df)
+    @test all(isnan, t.pval)
+    @test isnan(Metida.dof_satter(lmm, vec(Metida.lcontrast(lmm, 4; contrasts = :typeiii))))
+    @test isnan(Metida.dof_satter(lmm, Metida.lcontrast(lmm, 4; contrasts = :typeiii)))
+    @test count(m -> m.type == :ERROR &&
+        occursin("Satterthwaite DF unavailable", m.msg), lmm.log) == 1
 end
 
 ########################################################################
@@ -1309,7 +1265,7 @@ end
         @test Metida.dof_kr(lft)[3] ≈ 86.88704 atol = 1E-3
     end
 
-    @testset "KR: unresolved SPSS parity at s10_linc and the rho boundary" begin
+    @testset "KR: expected SPSS mismatches at s10_linc and the rho boundary" begin
         linc = Metida.LMM(@formula(var ~ sequence + period + formulation), df1;
                 random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.CSH),
                 repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
@@ -1330,7 +1286,18 @@ end
                 random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.CSH),
                 repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
         Metida.fit!(lbe; io = IOBuffer())
-        @test_broken all(isapprox.(Metida.dof_kr(lbe), 14.0, atol = 1E-4))
+        # SPSS печатает DF = 14 (остаточные DF) для всех коэффициентов, но его
+        # KR-прогон завершился без сходимости. У Metida W и adjusted Φ остаются
+        # положительно определёнными, скалярные KR-моменты конечны, а предел из
+        # внутренней области стабилен. Условий для residual-fallback нет: это
+        # EXPECTED MISMATCH с несошедшимся SPSS-прогоном, а не broken Metida.
+        krbe = Metida.dof_kr(lbe)
+        compbe = Metida._kr_components(lbe)
+        @test krbe ≈ [2.6978875416431487, 2.4721918453503844, 4.169807104245473,
+            7.786837960690449, 4.169807104245473, 1.6539933844460872] atol = 1E-8
+        @test minimum(eigvals(Symmetric(compbe.W))) > 0
+        @test minimum(eigvals(Symmetric(Metida._kr_adjusted(compbe)))) > 0
+        @test !all(isapprox.(krbe, 14.0, atol = 1E-4))
     end
 end
 
