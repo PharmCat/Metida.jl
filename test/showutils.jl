@@ -122,6 +122,28 @@ using Test
     pairwise_expected = lsmeans_expected * "\n  Pairwise differences\n" * estimate_expected
     @test sprint(show, pairwise) == pairwise_expected
 
+    empty_table = Metida.metida_table(String[], Float64[]; names = (:Name, :Value))
+    empty_expected = expected_lines([
+        raw" -------- ---------",
+        raw"    Name     Value",
+        raw"  String   Float64",
+        raw" -------- ---------",
+        raw" -------- ---------",
+    ])
+    @test sprint(Metida._show_compact_table, empty_table) == empty_expected
+
+    union_table = Metida.metida_table(Union{Int, String}[1, "a"]; names = (:Value,))
+    union_expected = expected_lines([
+        raw" ------------------",
+        raw"             Value",
+        raw"  U{Int64, String}",
+        raw" ------------------",
+        raw"                 1",
+        raw"                 a",
+        raw" ------------------",
+    ])
+    @test sprint(Metida._show_compact_table, union_table) == union_expected
+
     io = IOBuffer()
     @test Metida._show_compact_table(io, table) === nothing
     @test Metida._show_borderless_table(io, matrix) === nothing

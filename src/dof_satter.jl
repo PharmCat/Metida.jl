@@ -1,5 +1,20 @@
 #dof_satter.jl
 
+const SATTERTHWAITE_RHOTOL = 1e-8
+
+function _satter_rho_boundary(lmm)
+    indices = findall(i -> lmm.covstr.ct[i] == :rho &&
+        1.0 - abs(lmm.result.theta[i]) < SATTERTHWAITE_RHOTOL, eachindex(lmm.result.theta))
+    isempty(indices) && return indices
+    labels = join(["$i: $(strip(lmm.covstr.rcnames[i]))" for i in indices], ", ")
+    msg = "Satterthwaite DF unavailable: estimated correlation parameter(s) on the boundary " *
+        "($(labels)); 1 − |ρ̂| < $(SATTERTHWAITE_RHOTOL). " *
+        "No frequency-validated approximation is available for this fit."
+    any(m -> m.type == :ERROR && m.msg == msg, lmm.log) ||
+        lmmlog!(lmm, 1, LMMLogMsg(:ERROR, msg))
+    return indices
+end
+
 function gradc(lmm::LMM{T}, theta) where T
     if !lmm.result.fit error("Model not fitted!") end
     if !isnothing(lmm.result.grc) return lmm.result.grc end
@@ -97,10 +112,10 @@ Called with an integer, returns the value for that coefficient; with no
 contrast at all, the vector for every coefficient. Those are the values
 [`coeftable`](@ref) and [`confint`](@ref) use.
 
-A ``ρ`` within 1e-6 of ``\\pm 1`` makes `H` nearly singular. The directions
-that cannot be inverted are dropped, the degrees of freedom are computed on
-the rest, and a warning goes to the model log; for some contrasts the result
-is `NaN`.
+An estimated correlation parameter within `1e-8` of ``±1`` makes the
+unconstrained Satterthwaite approximation unreliable. In that case every
+Satterthwaite contrast returns `NaN` and the model log records an `:ERROR`.
+This guard does not change Kenward–Roger, residual or containment DDF.
 
 See also [`dof_contain`](@ref), [`typeiii`](@ref), [`contrast`](@ref).
 
@@ -123,6 +138,7 @@ function dof_satter(lmm::LMM{T}, l::AbstractVector) where T
 end
 
 function dof_satter_(lmm::LMM{T}, l::AbstractVector) where T
+    isempty(_satter_rho_boundary(lmm)) || return T(NaN)
     A     = getinvhes(lmm)
     grad  = gradc(lmm, lmm.result.theta)
     g  = Vector{T}(undef, length(grad))
@@ -171,6 +187,7 @@ Return Satterthwaite approximation for the denominator degrees of freedom for al
 """
 function dof_satter(lmm::LMM{T}) where T
     isfitted(lmm) || error("Model not fitted")
+    isempty(_satter_rho_boundary(lmm)) || return fill(T(NaN), coefn(lmm))
     lb       = lmm.rankx
     A        = getinvhes(lmm)
     grad     = gradc(lmm, lmm.result.theta)
@@ -237,6 +254,7 @@ function dof_satter(lmm::LMM{T}, l::AbstractMatrix) where T
 end
 
 function dof_satter_(lmm::LMM{T}, l::AbstractMatrix) where T
+    isempty(_satter_rho_boundary(lmm)) || return T(NaN)
     A     = getinvhes(lmm)
     grad  = gradc(lmm, lmm.result.theta)
     g     = Vector{T}(undef, length(grad))

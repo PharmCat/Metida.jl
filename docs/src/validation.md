@@ -5,7 +5,7 @@ reference. This is what separates it from the functional tests
 (`test/runtests.jl`), which check that the API does what it says and compare
 against Metida's own values.
 
-The full programme registry is [`docs/validation/REGISTRY.md`](https://github.com/PharmCat/Metida.jl/blob/master/docs/validation/REGISTRY.md);
+The full programme registry is [`devdocs/VALIDATION-REGISTRY.md`](https://github.com/PharmCat/Metida.jl/blob/master/devdocs/VALIDATION-REGISTRY.md);
 this page only tells you how to run validation and read its results. The
 name-by-name answer to "where is this checked, and against what" is the
 [Traceability](traceability.md) page.

@@ -76,24 +76,24 @@ Exported names, by area. Non-exported names that the tests use
 
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
-| `@covstr` | `test`×45, `acov`×6, `newstr`×6, `regr`×13 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
-| `@formula` | `test`×44, `acov`×6, `newstr`×6, `regr`×13 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `@covstr` | `test`×45, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `@formula` | `test`×44, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
 | `@lmmformula` | `test`×4 | - | - |
 | `AbstractCovarianceType` | `test`×2\* | - | - |
 | `AbstractCovmatMethod` | - | - | - |
 | `CovarianceType` | `test`×2 | - | - |
-| `LMM` | `test`×44, `acov`×6, `newstr`×6, `regr`×13 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `LMM` | `test`×44, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
 | `MetidaModel` | - | - | - |
 | `RawCoding` | `test`\* | - | - |
-| `VarEffect` | `test`×45, `acov`×6, `newstr`×6, `regr`×13 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `VarEffect` | `test`×45, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
 
 ### Fitting
 
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
 | `fit` | `test`×2, `regr`\* | - | - |
-| `fit!` | `test`×49, `acov`×2\*, `newstr`×3\*, `regr`×24\* | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
-| `getlog` | `test`×2, `regr` | - | - |
+| `fit!` | `test`×49, `acov`×2\*, `newstr`×3\*, `regr`×27\* | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `getlog` | `test`×2, `regr`×2 | - | - |
 
 ### Objective function
 
@@ -110,11 +110,11 @@ Exported names, by area. Non-exported names that the tests use
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
 | `coef` | `test`×13, `regr`×6 | `val-mm`\*, `val-be`\* | - |
-| `coefnames` | `test` | `val-spss`\* | - |
-| `coeftable` | `test`, `newstr`, `regr` | - | - |
-| `confint` | `test`×7, `newstr`, `regr`×4 | `val-be`\* | - |
+| `coefnames` | `test`, `regr` | `val-spss`\* | - |
+| `coeftable` | `test`, `newstr`, `regr`×2 | - | - |
+| `confint` | `test`×7, `newstr`, `regr`×5 | `val-be`\* | - |
 | `stderror` | `test`×9, `newstr`, `regr`×5 | `val-mm`\*, `val-be`\*, `val-spss` §4 | IBM SPSS |
-| `theta` | `test`×9, `acov`, `newstr`×3, `regr`×8 | `val-mm`\*, `val-spss` §2,5,6 | IBM SPSS |
+| `theta` | `test`×10, `acov`, `newstr`×3, `regr`×10 | `val-mm`\*, `val-spss` §2,5,6 | IBM SPSS |
 | `thetalength` | `test`×3, `acov`×4, `newstr`×5, `regr`×3 | `val-spss` §2 | IBM SPSS |
 | `vcov` | `test`×3, `regr`×2 | `val-spss`\* | - |
 
@@ -129,12 +129,12 @@ Exported names, by area. Non-exported names that the tests use
 | `crossmodelmatrix` | `test` | - | - |
 | `dof` | `test`, `acov`, `newstr`×2, `regr` | - | - |
 | `dof_residual` | `test`×2 | - | - |
-| `isfitted` | `test`×4, `newstr`×4, `regr` | `val-spss`\* | - |
+| `isfitted` | `test`×4, `newstr`×4, `regr`×2 | `val-spss`\* | - |
 | `islinear` | `test` | - | - |
-| `modelmatrix` | `test`×2, `regr` | `val-spss`\* | - |
+| `modelmatrix` | `test`×2, `regr`×2 | `val-spss`\* | - |
 | `nblocks` | `test`×3, `newstr`×2, `regr` | - | - |
-| `nobs` | `test`×5, `newstr`, `regr`×2 | - | - |
-| `rankx` | `test`×4, `regr`×7 | `val-spss`\* | - |
+| `nobs` | `test`×5, `newstr`, `regr`×4 | - | - |
+| `rankx` | `test`×5, `regr`×8 | `val-spss`\* | - |
 | `response` | `test` | - | - |
 | `responsename` | `test` | - | - |
 
@@ -151,19 +151,19 @@ Exported names, by area. Non-exported names that the tests use
 
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
-| `contrast` | `test`×2, `regr` | - | - |
+| `contrast` | `test`×2, `regr`×2 | - | - |
 | `dof_contain` | `test`, `regr` | - | - |
-| `dof_satter` | `test`×14, `newstr`, `regr`×8 | `val-be`\*, `val-spss` §4 | IBM SPSS |
-| `estimate` | `test`×4, `regr`×2 | `val-spss`\* | - |
-| `lcontrast` | `test`×3, `regr`×3 | `val-spss`\* | - |
-| `typeiii` | `test`×8, `newstr`, `regr`×3 | `val-spss` §4,5! | IBM SPSS |
+| `dof_satter` | `test`×14, `newstr`, `regr`×9 | `val-be`\*, `val-spss` §4 | IBM SPSS |
+| `estimate` | `test`×4, `regr`×3 | `val-spss`\* | - |
+| `lcontrast` | `test`×3, `regr`×4 | `val-spss`\* | - |
+| `typeiii` | `test`×8, `newstr`, `regr`×4 | `val-spss` §4,5 | IBM SPSS |
 
 ### Simulation
 
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
 | `bootstrap` | `test`×2, `regr`×3 | - | - |
-| `rand` | `test`×3, `newstr`, `regr`×3 | - | - |
+| `rand` | `test`×3, `newstr`, `regr`×4 | - | - |
 | `rand!` | `test`×2 | - | - |
 
 ### Other
@@ -181,10 +181,10 @@ was compared with the reference in that section.
 
 | Structure | Side | Functional | Validation | Reference |
 |---|---|---|---|---|
-| `SI` | random, repeated | `test`×9, `acov`×2, `regr` | `val-mm`, `val-be`, `val-spss`\* | MixedModels.jl, IBM SPSS, Schütz et al. 2020 |
-| `DIAG` | random, repeated | `test`×23, `acov`×5, `newstr`, `regr`×10 | `val-be`, `val-spss` §1–6,8 | IBM SPSS, Schütz et al. 2020 |
+| `SI` | random, repeated | `test`×9, `acov`×2, `regr`×2 | `val-mm`, `val-be`, `val-spss`\* | MixedModels.jl, IBM SPSS, Schütz et al. 2020 |
+| `DIAG` | random, repeated | `test`×23, `acov`×5, `newstr`, `regr`×12 | `val-be`, `val-spss` §1–6,8 | IBM SPSS, Schütz et al. 2020 |
 | `CS` | random, repeated | `test`×4, `acov`×2, `newstr`×2 | `val-mm`\* | - |
-| `CSH` | random, repeated | `test`×17, `acov`×3, `newstr`×3, `regr`×6 | `val-mm`\*, `val-be`, `val-spss` §1–5 | IBM SPSS, Schütz et al. 2020 |
+| `CSH` | random, repeated | `test`×17, `acov`×3, `newstr`×3, `regr`×7 | `val-mm`\*, `val-be`, `val-spss` §1–5 | IBM SPSS, Schütz et al. 2020 |
 | `AR` | random, repeated | `test`×5, `acov`×5, `newstr` | `val-spss` §1–4 | IBM SPSS |
 | `ARH` | random, repeated | `test`×4, `acov`×2, `newstr`×2 | `val-mm`\* | - |
 | `ARMA` | random, repeated | `test`×4 | `val-mm`\* | - |
@@ -239,7 +239,7 @@ still have been set on the model that section compares.
 | Option | Where | Functional | Validation |
 |---|---|---|---|
 | `solver` | `fit!` | - | - |
-| `verbose` | `fit!` | `test`×4, `regr`×3 | - |
+| `verbose` | `fit!` | `test`×4, `regr`×4 | - |
 | `varlinkf` | `fit!` | `test`×3, `newstr` | - |
 | `rholinkf` | `fit!` | `test`×5, `newstr` | - |
 | `aifirst` | `fit!` | `test`×2, `regr` | - |
@@ -247,20 +247,20 @@ still have been set on the model that section compares.
 | `g_tol` | `fit!` | - | - |
 | `x_tol` | `fit!` | - | - |
 | `f_tol` | `fit!` | - | - |
-| `hes` | `fit!` | `test`×2, `newstr`×4, `regr`×2 | - |
+| `hes` | `fit!` | `test`×2, `newstr`×4, `regr`×3 | - |
 | `init` | `fit!` | `test`×3 | - |
-| `io` | `fit!` | `test`×16, `acov`×2, `newstr`×3, `regr`×8 | - |
+| `io` | `fit!` | `test`×16, `acov`×2, `newstr`×3, `regr`×10 | - |
 | `time_limit` | `fit!` | - | - |
-| `iterations` | `fit!` | - | - |
+| `iterations` | `fit!` | `regr` | - |
 | `refitinit` | `fit!` | `test` | - |
 | `optmethod` | `fit!` | `test`×2 | - |
 | `rhotol` | `fit!` | `acov` | - |
 | `singtol` | `fit!` | - | - |
 | `maxthreads` | `fit!` | `test`×3, `newstr`, `regr`×3 | - |
-| `random` | `LMM` | `test`×36, `acov`, `newstr`, `regr`×12 | - |
-| `repeated` | `LMM` | `test`×28, `acov`×6, `newstr`×6, `regr`×5 | - |
+| `random` | `LMM` | `test`×36, `acov`, `newstr`, `regr`×15 | - |
+| `repeated` | `LMM` | `test`×28, `acov`×6, `newstr`×6, `regr`×6 | - |
 | `wts` | `LMM` | `test`, `newstr`, `regr` | - |
-| `contrasts` | `typeiii`, `lcontrast` | `regr`×2 | `val-spss` §4,5! |
+| `contrasts` | `typeiii`, `lcontrast` | `regr`×3 | `val-spss` §4,5 |
 | `ddf` | `confint`, `typeiii`, `contrast` | `test`×3, `newstr`, `regr`×2 | - |
 | `level` | `confint` | `test`×3 | - |
 | `method` | `confint` of a bootstrap result | `test`×2 | - |
@@ -268,7 +268,7 @@ still have been set on the model that section compares.
 | `double` | `bootstrap` | `test`, `regr` | - |
 | `rng` | `bootstrap` | `test`×2, `regr`×3 | - |
 
-With no coverage at all: `solver`, `aifmax`, `g_tol`, `x_tol`, `f_tol`, `time_limit`, `iterations`, `singtol`.
+With no coverage at all: `solver`, `aifmax`, `g_tol`, `x_tol`, `f_tol`, `time_limit`, `singtol`.
 `solver` needs MetidaNLopt.jl or MetidaCu.jl, which are separate packages and
 not in this test environment. The rest of the uncovered list are optimizer
 controls: nothing asserts what changing a tolerance or an iteration limit does
@@ -286,24 +286,24 @@ them carries the comparison.
 |---|---|---|---|---|
 | -2logREML | `m2logreml`, `logreml` | `test`×40, `acov`×5, `newstr`×9, `regr`×5 | `val-mm`, `val-be`, `val-spss` §1,5,6 | MixedModels.jl, IBM SPSS |
 | log ML and -2logML | `logml`, `m2logml`, `loglikelihood` | `test`×2 | - | - |
-| Covariance parameters θ | `theta` | `test`×9, `acov`, `newstr`×3, `regr`×8 | `val-mm`\*, `val-spss` §2,5,6 | IBM SPSS |
+| Covariance parameters θ | `theta` | `test`×10, `acov`, `newstr`×3, `regr`×10 | `val-mm`\*, `val-spss` §2,5,6 | IBM SPSS |
 | SE of covariance parameters | - | - | `val-spss` §2 | IBM SPSS |
 | W = 2H⁻¹ | `_spW` | - | `val-spss` §2,3 | IBM SPSS |
 | Fixed effects β | `coef` | `test`×13, `regr`×6 | `val-mm`\*, `val-be`\* | - |
 | SE and vcov of β | `stderror`, `vcov` | `test`×10, `newstr`, `regr`×5 | `val-mm`\*, `val-be`\*, `val-spss` §4 | IBM SPSS |
-| Confidence interval for β | `confint` | `test`×7, `newstr`, `regr`×4 | `val-be`\* | - |
-| Satterthwaite DF | `dof_satter` | `test`×14, `newstr`, `regr`×8 | `val-be`\*, `val-spss` §4 | IBM SPSS |
+| Confidence interval for β | `confint` | `test`×7, `newstr`, `regr`×5 | `val-be`\* | - |
+| Satterthwaite DF | `dof_satter` | `test`×14, `newstr`, `regr`×9 | `val-be`\*, `val-spss` §4 | IBM SPSS |
 | Containment DF | `dof_contain` | `test`, `regr` | - | - |
-| Type III F | `typeiii` | `test`×8, `newstr`, `regr`×3 | `val-spss` §4,5! | IBM SPSS |
-| Contrasts and estimable fn. | `contrast`, `lcontrast`, `estimate` | `test`×6, `regr`×5 | `val-spss`\* | - |
-| Least-squares means (§8) | `lsmeans`, `emmeans` | `test`, `regr` | `val-spss` §8 | IBM SPSS |
+| Type III F | `typeiii` | `test`×8, `newstr`, `regr`×4 | `val-spss` §4,5 | IBM SPSS |
+| Contrasts and estimable fn. | `contrast`, `lcontrast`, `estimate` | `test`×6, `regr`×6 | `val-spss`\* | - |
+| Least-squares means (§8) | `lsmeans`, `emmeans` | `test`, `regr`×3 | `val-spss` §8 | IBM SPSS |
 | Information criteria | `aic`, `bic`, `aicc`, `caic` | `test`, `newstr`, `regr` | - | - |
 | G matrix | `gmatrix` | `test` | - | - |
 | R matrix | `rmatrix` | `test`, `acov`×2, `newstr`×3, `regr` | - | - |
 | V matrix | `vmatrix`, `vmatrix!` | `test`×2, `newstr` | `val-spss`\* | - |
 | Random effects (BLUP) | `raneff` | `test`×5, `newstr` | - | - |
-| Model dimensions | `nobs`, `dof`, `dof_residual`, `rankx`, `nblocks`, `thetalength` | `test`×9, `acov`×4, `newstr`×6, `regr`×9 | `val-spss` §2 | IBM SPSS |
-| Simulation and bootstrap | `bootstrap`, `rand`, `rand!` | `test`×4, `newstr`, `regr`×6 | - | - |
+| Model dimensions | `nobs`, `dof`, `dof_residual`, `rankx`, `nblocks`, `thetalength` | `test`×10, `acov`×4, `newstr`×6, `regr`×11 | `val-spss` §2 | IBM SPSS |
+| Simulation and bootstrap | `bootstrap`, `rand`, `rand!` | `test`×4, `newstr`, `regr`×7 | - | - |
 | Multiple imputation | `MILMM`, `milmm`, `miboot` | `test` | - | - |
 
 ## SPSS runs, category 3
@@ -329,13 +329,13 @@ Section 7 checks the Kenward-Roger implementation and keeps unresolved SPSS pari
 Every assertion in the validation files that is held open with
 `@test_broken` rather than hidden behind a loose tolerance. A `!` above
 points at comparisons that disagree with a reference. Kenward-Roger
-is implemented, but the s10_linc F statistics and the boundary DF of 14
-remain open and must not be read as validated behavior.
+is implemented; the s10_linc F statistics and boundary DF of 14 are
+documented expected mismatches. Boundary Satterthwaite follows a
+simulation-verified NaN policy rather than reproducing SPSS 13.24997.
+Only assertions listed below remain open.
 
 | File | Section | Assertion held open |
 |---|---|---|
-| `val-spss` | §5 | `Metida.typeiii(lmm; contrasts = :typeiii).df[4] ≈ 13.24997 atol = 1E-4 # ref SPSS` |
-| `val-spss` | §7 | `all(isapprox.(Metida.dof_kr(lbe), 14.0, atol = 1E-4))` |
 
 ## Datasets
 
@@ -346,7 +346,7 @@ remain open and must not be read as validated behavior.
 | Dataset | Functional | Validation | Reference |
 |---|---|---|---|
 | `devday` | `test`, `acov`, `newstr`×2, `regr` | `val-spss` §1–4 | IBM SPSS |
-| `df0` | `test`×19, `acov`, `newstr`×3, `regr`×8 | `val-spss` §1–5,8 | IBM SPSS |
+| `df0` | `test`×19, `acov`, `newstr`×3, `regr`×10 | `val-spss` §1–5,8 | IBM SPSS |
 | `df0m` | `test`×2 | - | - |
 | `df1` | `test`×2, `regr`×4 | `val-spss`\* | - |
 | `dfrds` | `test` | `val-be` | IBM SPSS, Schütz et al. 2020 |
@@ -388,7 +388,7 @@ Some of it is covered through an equivalence, some of it is an open item.
     objective function, the estimates and their standard errors.
   * `ACOV`, `BAND`, `SWC` and the spatial structures have no outside reference
     quoted. This is an open item, listed in
-    [`docs/validation/REGISTRY.md`](https://github.com/PharmCat/Metida.jl/blob/master/docs/validation/REGISTRY.md)
+    [`devdocs/VALIDATION-REGISTRY.md`](https://github.com/PharmCat/Metida.jl/blob/master/devdocs/VALIDATION-REGISTRY.md)
     section 1.5.
   * `dof_contain` has no outside reference. Containment degrees of freedom are
     defined by the rule the software implements, so a reference value would

@@ -16,6 +16,9 @@ ddf = :satter/:contain/:residual/:kr
 CI_{U/L} = β ± SE * t_{ddf, 1-α/2}
 ```
 
+If a standard error or denominator DDF is non-finite, the corresponding interval
+is `(NaN, NaN)`; no `TDist` is constructed.
+
 See also: [`dof_satter`](@ref), [`dof_contain`](@ref), [`dof_kr`](@ref), [`dof_residual`](@ref)
 """
 function StatsBase.confint(lmm::LMM{T}; level::Real=0.95, ddf::Symbol = :satter) where T
@@ -35,10 +38,12 @@ function StatsBase.confint(lmm::LMM{T}; level::Real=0.95, ddf::Symbol = :satter)
     se = ddf == :kr ? sqrt.(diag(vcov_kr(lmm))) : lmm.result.se
     cis = fill((NaN, NaN), coefn(lmm))
     for i = 1:lmm.rankx
-        #ERROR: ArgumentError: TDist: the condition ν > zero(ν) is not satisfied
         sei = ddf == :kr ? se[lmm.pivotvec[i]] : se[i]
-        d = sei * quantile(TDist(ddfv[lmm.pivotvec[i]]), 1.0 - alpha / 2)
-        cis[lmm.pivotvec[i]] = (lmm.result.beta[i] - d, lmm.result.beta[i] + d)
+        dfi = ddfv[lmm.pivotvec[i]]
+        if isfinite(sei) && isfinite(dfi) && dfi > 0
+            d = sei * quantile(TDist(dfi), 1.0 - alpha / 2)
+            cis[lmm.pivotvec[i]] = (lmm.result.beta[i] - d, lmm.result.beta[i] + d)
+        end
     end
     cis
 end
@@ -74,7 +79,9 @@ function StatsBase.confint(lmm::LMM{T}, i::Int; level::Real=0.95, ddf::Symbol = 
     end
 
     se = ddf == :kr ? sqrt(diag(vcov_kr(lmm))[i]) : lmm.result.se[ind]
-    #ERROR: ArgumentError: TDist: the condition ν > zero(ν) is not satisfied
+    if !isfinite(se) || !isfinite(ddfv) || ddfv <= 0
+        return (NaN, NaN)
+    end
     d = se * quantile(TDist(ddfv), 1.0 - alpha / 2)
     (lmm.result.beta[ind] - d, lmm.result.beta[ind] + d)
 

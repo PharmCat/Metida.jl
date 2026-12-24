@@ -275,7 +275,7 @@ This part of validation entails running the software under known conditions with
 inputs and documented outcomes that can be compared to their predefined expectations. All
 documented public API is included in the testing procedures, together with part of the
 critical internal methods. Testing procedures can be found in the `test` directory; their
-registry is `docs/validation/REGISTRY.md`.
+registry is `devdocs/VALIDATION-REGISTRY.md`.
 
 ## Coverage
 
@@ -395,7 +395,7 @@ from other statistical software: MixedModels.jl and IBM SPSS.
 Validation answers one question: do the numbers agree with an outside reference. This is
 distinct from the operation qualification above, which checks that each public method
 behaves as documented and whose references are in the main the package's own values. The
-registry of both sets of procedures is in `docs/validation/REGISTRY.md`.
+registry of both sets of procedures is in `devdocs/VALIDATION-REGISTRY.md`.
 
 The programme has three categories, chosen by the kind of reference available and by the
 kind of task:

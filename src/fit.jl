@@ -232,8 +232,10 @@ function fit!(lmm::LMM{T}; kwargs...) where T
         # -2 LogREML, β, iC
     lmm.result.reml, beta, iC, θ₃, noerrors = reml_sweep_β(lmm, lmm.dv, lmm.result.theta)
     copyto!(lmm.result.beta, beta)
-        # If errors in last evaluetion - log it.
-    if !noerrors LMMLogMsg(:ERROR, "The last optimization step wasn't accurate. Results can be wrong!") end
+        # Log errors from the final REML evaluation.
+    if !noerrors
+        lmmlog!(io, lmm, verbose, LMMLogMsg(:ERROR, "The last optimization step wasn't accurate. Results can be wrong!"))
+    end
         # Fit true
     if !isnan(lmm.result.reml) && !isinf(lmm.result.reml) && rank(iC) == size(iC, 1)
         # Variance-covariance matrix of β
@@ -260,16 +262,15 @@ function fit!(lmm::LMM{T}; kwargs...) where T
     end
 
     # Check correlation parameters for boundary estimates. The link functions map
-    # R onto the OPEN interval, so |ρ̂| == 1 is never reached exactly, but an
-    # estimate this close to it means the likelihood is still rising at the edge
-    # of the parameter space: the covariance matrix is (numerically) singular in
-    # that direction, the Hessian is ill conditioned there, and Satterthwaite DF
-    # for any contrast loading on it are not trustworthy.
+    # R onto the OPEN interval, so |ρ̂| == 1 is never reached exactly. An estimate
+    # this close to the edge makes the covariance matrix nearly singular. The
+    # Satterthwaite entry points return NaN in this regime; the point estimates
+    # and the other DDF methods are left unchanged.
     if lmm.result.fit
         for i = 1:lmm.covstr.tl
             if lmm.covstr.ct[i] == :rho && 1.0 - abs(lmm.result.theta[i]) < rhotol
                 lmmlog!(io, lmm, verbose, LMMLogMsg(:WARN,
-                    "Correlation parameter $(i) ($(strip(lmm.covstr.rcnames[i]))) is on the boundary: ρ = $(lmm.result.theta[i]), 1 - |ρ| < $(rhotol). Variance-covariance matrix is nearly singular in this direction; DF and SE can be unreliable."))
+                    "Correlation parameter $(i) ($(strip(lmm.covstr.rcnames[i]))) is on the boundary: ρ = $(lmm.result.theta[i]), 1 - |ρ| < $(rhotol). Variance-covariance matrix is nearly singular in this direction; Satterthwaite DF will be unavailable and SE can be unreliable."))
             end
         end
     end
