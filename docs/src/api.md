@@ -326,6 +326,18 @@ Metida.calibrated_bootstrap
 Metida.indirect_bootstrap
 ```
 
+### Metida.impute
+
+```@docs
+Metida.impute
+```
+
+### Metida.pool
+
+```@docs
+Metida.pool
+```
+
 ### Metida.crossmodelmatrix
 
 ```@docs

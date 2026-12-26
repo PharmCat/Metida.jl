@@ -10,8 +10,8 @@ struct MRS{D}
 end
 
 # unify with MetidaBase
-isnanm(x) = isnan(x)
-isnanm(x::Missing) = false
+isnanm(x) = x isa Number && isnan(x)
+isnanm(x::Missing) = true
 """
     MILMM(lmm::LMM, data)
 
@@ -39,13 +39,14 @@ struct MILMM{T} <: MetidaModel
             union!(tv, (wts,))
         end
 
-        datam, data_ = StatsModels.missing_omit(NamedTuple{tuple(tv...)}(Tables.columntable(data)))
+        columns = Tables.columntable(data)
+        datam, data_ = StatsModels.missing_omit(NamedTuple{tuple(tv...)}(columns))
+        keep = [all(!isnanm(columns[v][j]) for v in tv) for j in 1:length(columns[first(tv)])]
         rv           = termvars(lmm.model.lhs)[1]
-        rcol         = Tables.getcolumn(data, rv)[data_]
-        # check NaN values
-        if any(x-> isnanm(x), rcol) error("Some values is NaN!") end
+        rcol         = Tables.getcolumn(data, rv)[keep]
         # replace missing to NaN
         replace!(rcol, missing => NaN)
+        datam        = NamedTuple{tuple(tv...)}(Tuple(columns[v][keep] for v in tv))
         data         = merge(NamedTuple{(rv,)}((convert(Vector{Float64}, rcol),)), datam)
         lmmlog       = Vector{LMMLogMsg}(undef, 0)
         rmf, lmf     = modelcols(lmm.f, data)
@@ -674,14 +675,12 @@ function mvconddist(mx::AbstractMatrix, nm::AbstractVector, vec::AbstractVector,
         Σ₁ = mx[1:q, 1:q]
         Σ₁₂= view(mx, 1:q, p:N)
         Σ₂₂= mx[p:N, p:N]
-        Σ⁻¹= inv(Σ₂₂)
-        # Σ  = Symmetric(Σ₁ - Σ₁₂ * Σ⁻¹ * Σ₁₂')
-        Σ  = Symmetric(mulαβαtinc!(Σ₁, Σ₁₂, Σ⁻¹, -1))
+        factor = cholesky(Symmetric(Σ₂₂))
+        Σ  = Symmetric(Σ₁ - Σ₁₂ * (factor \ Σ₁₂'))
         μ₁ = μ[1:q]
         μ₂ = view(μ, p:N)
         a  = view(y, p:N)
-        # M  = μ₁ - Σ₁₂ * Σ⁻¹ * (a - μ₂)
-        M  = mulαβαtinc!(μ₁, Σ₁₂, Σ⁻¹, a, μ₂, -1)
+        M  = μ₁ + Σ₁₂ * (factor \ (a - μ₂))
     # p,N
         return MvNormal(M, Σ)
     else

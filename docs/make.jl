@@ -22,6 +22,7 @@ makedocs(
         "Bootstrap" => "boot.md",
         "Bootstrap CI study" => "bootstrap_ci_research.md",
         "Multiple imputation" => "mi.md",
+        "Multiple imputation study" => "multiple_imputation.md",
         "Benchmark" => "bench.md",
         "Validation" => "validation.md",
         "Traceability" => "traceability.md",

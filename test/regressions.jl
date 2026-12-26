@@ -1278,4 +1278,87 @@ end
         @test all(isnan, Metida.confint(brd, dropped; method = :studentized))
     end
 
+    @testset "    multiple imputation conditional Gaussian moments" begin
+        mx = Symmetric([5.0 2.0; 2.0 1.0])
+        dist = Metida.mvconddist(mx, [1, 2], [1], [0.0], zeros(2, 1), [NaN, 3.0])
+        @test mean(dist)[1] ≈ 6.0
+        @test cov(dist)[1, 1] ≈ 1.0
+    end
+
+    @testset "    MICE imputation, pooling and RNG" begin
+        rng = StableRNG(501)
+        subject = repeat(string.(1:6), inner = 4)
+        treatment = repeat([0.0, 1.0], 12)
+        y = randn(rng, 24)
+        full = (y = copy(y), subject = subject, treatment = treatment)
+        lmm = Metida.LMM(@formula(y ~ treatment), full;
+            random = Metida.VarEffect(Metida.@covstr(1 | subject), Metida.SI))
+        Metida.fit!(lmm)
+        y[3] = NaN
+        y[7] = NaN
+        treatment[4] = NaN
+        treatment[8] = NaN
+        data = (y = y, subject = subject, treatment = treatment)
+        design = Metida._mi_design(data, [:treatment, :subject], :subject)
+        @test size(design) == (24, 7)
+        Random.seed!(510)
+        r1 = impute(lmm, data; n = 2, burnin = 1, maxit = 2,
+            verbose = false, rng = StableRNG(502))
+        Random.seed!(511)
+        r2 = impute(lmm, data; n = 2, burnin = 1, maxit = 2,
+            verbose = false, rng = StableRNG(502))
+        @test r1.status == r2.status
+        @test r1.lmm[1].data.yv == r2.lmm[1].data.yv
+        @test r1.lmm[2].data.yv == r2.lmm[2].data.yv
+        @test r1.lmm[1].data.xv == r2.lmm[1].data.xv
+        @test r1.lmm[2].data.xv == r2.lmm[2].data.xv
+        @test r1.lmm[1].data.yv[1] == y[1]
+        @test r1.lmm[1].data.yv[2] == y[2]
+        @test all(isfinite, r1.lmm[1].data.yv)
+        @test all(isfinite, r2.lmm[1].data.yv)
+        pooled = pool(r1)
+        @test length(pooled.beta) == 2
+        @test pooled.status == r1.status
+        @test all(isfinite, pooled.se)
+        @test all(isfinite, pooled.df)
+        m = length(r1.lmm)
+        dfcom = dof_residual(r1.lmm[1])
+        for j in eachindex(pooled.df)
+            r = (1 + 1 / m) * pooled.between[j] / pooled.within[j]
+            old = (m - 1) * (1 + 1 / r)^2
+            lambda = (1 + 1 / m) * pooled.between[j] / pooled.total[j]
+            observed = (dfcom + 1) / (dfcom + 3) * dfcom * (1 - lambda)
+            @test pooled.df[j] ≈ old * observed / (old + observed)
+        end
+        @test all(ci -> all(isnan, ci), confint(impute(lmm, data; n = 2, burnin = 1, maxit = 2,
+            verbose = false, rng = StableRNG(503), convergence_tol = 0.0)))
+        conditional = impute(lmm, data; method = :conditional, n = 2,
+            verbose = false, rng = StableRNG(504))
+        @test conditional.status == :ok
+        @test all(isfitted, conditional.lmm)
+        @test length(confint(conditional)) == 2
+        @test length(Metida.miboot(conditional; n = 2, bootn = 2,
+            verbose = false, rng = StableRNG(505)).br) == 2
+        single = impute(lmm, data; n = 1, burnin = 1, maxit = 1,
+            verbose = false, rng = StableRNG(507))
+        @test pool(single).between == zeros(2)
+        @test all(isfinite, pool(single).df)
+        @test all(≈((dof_residual(lmm) + 1) / (dof_residual(lmm) + 3) * dof_residual(lmm)), pool(single).df)
+
+        categorical_levels = repeat(["a", "b"], 12)
+        categorical_full = (y = full.y, subject = subject, treatment = categorical_levels)
+        categorical_lmm = Metida.LMM(@formula(y ~ treatment), categorical_full;
+            random = Metida.VarEffect(Metida.@covstr(1 | subject), Metida.SI))
+        Metida.fit!(categorical_lmm)
+        categorical = Vector{Union{Missing, String}}(categorical_levels)
+        categorical[4] = missing
+        categorical[8] = missing
+        categorical_data = (y = y, subject = subject, treatment = categorical)
+        categorical_result = impute(categorical_lmm, categorical_data; n = 2, burnin = 1,
+            maxit = 2, verbose = false, rng = StableRNG(506))
+        @test categorical_result.status in (:ok, :not_converged)
+        @test all(isfinite, categorical_result.lmm[1].data.yv)
+        @test all(isfitted, categorical_result.lmm)
+    end
+
 end
