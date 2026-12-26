@@ -1,6 +1,6 @@
 # Metida
 
-using  Test, CSV, DataFrames, StatsModels, StatsBase, LinearAlgebra, CategoricalArrays, Random, StableRNGs, Tables
+using  Test, CSV, DataFrames, StatsModels, StatsBase, LinearAlgebra, CategoricalArrays, Random, StableRNGs
 
 path    = dirname(@__FILE__)
 include("testdata.jl")
@@ -397,8 +397,8 @@ end # 4
     end
 
     rt = Metida.raneff_table(lmm)
-    @test Tables.istable(rt)
-    @test collect(Tables.columnnames(rt)) == [:effect, :component, :subject, :blup]
+    @test Metida.Tables.istable(rt)
+    @test collect(Metida.Tables.columnnames(rt)) == [:effect, :component, :subject, :blup]
     row = 0
     for r in 1:Metida.raneffn(lmm)
         names = StatsBase.coefnames(lmm.covstr.schema[r])
@@ -440,7 +440,7 @@ end # 4
     @test Metida.g_shrinkage(lmmr) === nothing
     @test Metida.g_shrinkage(lmmr, 1) === nothing
     @test length(Metida.raneff_table(lmmr)) == 0
-    @test collect(Tables.columnnames(Metida.raneff_table(lmmr))) ==
+    @test collect(Metida.Tables.columnnames(Metida.raneff_table(lmmr))) ==
         [:effect, :component, :subject, :blup]
     @test predict(lmmr) == predict(lmmr; type = :marginal)
     @test residuals(lmmr) == residuals(lmmr; type = :marginal)
@@ -887,7 +887,7 @@ end # 12
     cb = Metida.confint(br; level = 0.95, method = :bp)
     @refcheck "api_refmodel.coefn" length(cb) "бутстрап дает интервал на каждый коэффициент"
     @refprop  "у всех бутстрап-интервалов нижняя граница ниже верхней" all(c -> c[1] < c[2], cb)
-    for m in (:bp, :rbp, :norm, :bcnorm)
+    for m in (:bp, :rbp, :norm, :bcnorm, :studentized)
         @refnowarn "бутстрап-интервал методом $m" Metida.confint(br, 1; method = m)
     end
     @refthrows "неизвестный метод интервала"  ErrorException Metida.confint(br, 1; method = :nonexistent)

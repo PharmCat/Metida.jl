@@ -708,10 +708,15 @@ function ci_selftest()
     Metida.fit!(original; io = IOBuffer(), maxthreads = 1, rhotol = CI_TAU)
     state = ci_unconstrained_state(original)
     state.ok || error("Independent unconstrained state failed")
-    for (_, L, _) in ci_contrasts(original)
-        reduced = L[:, original.pivotvec]
-        _, independent = ci_satter_df(state, reduced, state.c, Metida.dof_residual(original))
-        production = Metida.dof_satter(original, L)
+    all(isnan, Metida.dof_satter(original)) || error("Production boundary guard did not fire")
+    healthy = Metida.LMM(@formula(var ~ sequence + period + formulation), DataFrame(df0);
+        random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+    Metida.fit!(healthy; io = IOBuffer(), maxthreads = 1)
+    hstate = ci_unconstrained_state(healthy)
+    for (_, L, _) in ci_contrasts(healthy)
+        reduced = L[:, healthy.pivotvec]
+        _, independent = ci_satter_df(hstate, reduced, hstate.c, Metida.dof_residual(healthy))
+        production = Metida.dof_satter(healthy, L)
         isapprox(independent, production; atol = 1e-8, rtol = 1e-8) ||
             error("Independent Satterthwaite differs from production: $independent vs $production")
     end

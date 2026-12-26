@@ -42,7 +42,7 @@ fit, fit!, LMM, VarEffect, theta, logreml, m2logreml, m2logml, logml, thetalengt
 gmatrix, rmatrix, vmatrix!, responsename, nblocks, raneff, raneff_table, g_shrinkage,
 AbstractCovarianceType, AbstractCovmatMethod, MetidaModel,
 getlog, rand, rand!,
-bootstrap
+bootstrap, calibrated_bootstrap, indirect_bootstrap
 
 export coef, coefnames, coeftable, crossmodelmatrix, confint, nobs, dof_residual, dof, loglikelihood, aic, bic, aicc, isfitted, islinear, vcov, stderror, modelmatrix, response, predict, residuals
 
@@ -86,6 +86,8 @@ include("estimate.jl")
 include("lsmeans.jl")
 include("random.jl")
 include("miboot.jl")
+include("bootstrap_calibrated.jl")
+include("bootstrap_indirect.jl")
 include("statsbase.jl")
 
     const NOREPEAT = VarEffect(Metida.@covstr(1|1), Metida.ScaledIdentity())
