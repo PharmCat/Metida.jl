@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Examples · Metida.jl</title><meta name="title" content="Examples · Metida.jl"/><meta property="og:title" content="Examples · Metida.jl"/><meta property="twitter:title" content="Examples · Metida.jl"/><meta name="description" content="Documentation for Metida.jl."/><meta property="og:description" content="Documentation for Metida.jl."/><meta property="twitter:description" content="Documentation for Metida.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Metida.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><span class="tocitem">User guide</span><ul><li><a class="tocitem" href="../instanduse/">First step</a></li><li class="is-active"><a class="tocitem" href>Examples</a><ul class="internal"><li><a class="tocitem" href="#Example-1-Continuous-and-categorical-predictors"><span>Example 1 - Continuous and categorical predictors</span></a></li><li><a class="tocitem" href="#Example-2-Two-random-factors-(Penicillin-data)"><span>Example 2 - Two random factors (Penicillin data)</span></a></li><li><a class="tocitem" href="#Example-3-Repeated-ARMA/AR/ARH"><span>Example 3 - Repeated ARMA/AR/ARH</span></a></li><li><a class="tocitem" href="#Example-4-SAS-relation"><span>Example 4 - SAS relation</span></a></li><li><a class="tocitem" href="#Unstructured-covariance"><span>Unstructured covariance</span></a></li><li><a class="tocitem" href="#Covariance-modifiers-(Experimental)"><span>Covariance modifiers (Experimental)</span></a></li></ul></li><li><a class="tocitem" href="../custom/">Custom structures</a></li><li><a class="tocitem" href="../bioequivalence/">Bioequivalence</a></li><li><a class="tocitem" href="../nlopt/">NLopt</a></li><li><a class="tocitem" href="../cuda/">CUDA</a></li><li><a class="tocitem" href="../faq/">F.A.Q.</a></li></ul></li><li><a class="tocitem" href="../details/">REML Details</a></li><li><a class="tocitem" href="../degrees_of_freedom/">DF Details</a></li><li><a class="tocitem" href="../boot/">Bootstrap</a></li><li><a class="tocitem" href="../mi/">Multiple imputation</a></li><li><a class="tocitem" href="../bench/">Benchmark</a></li><li><a class="tocitem" href="../validation/">Validation</a></li><li><a class="tocitem" href="../traceability/">Traceability</a></li><li><a class="tocitem" href="../api/">API</a></li><li><a class="tocitem" href="../ref/">Citation &amp; Reference</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">User guide</a></li><li class="is-active"><a href>Examples</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Examples</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/PharmCat/Metida.jl" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h2 id="Example-1-Continuous-and-categorical-predictors"><a class="docs-heading-anchor" href="#Example-1-Continuous-and-categorical-predictors">Example 1 - Continuous and categorical predictors</a><a id="Example-1-Continuous-and-categorical-predictors-1"></a><a class="docs-heading-anchor-permalink" href="#Example-1-Continuous-and-categorical-predictors" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Metida, CSV, DataFrames, CategoricalArrays, MixedModels;
+
+rds = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;,  &quot;1fptime.csv&quot;); types = [String, String, Float64, Float64]) |&gt; DataFrame
+
+rds2 = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;,  &quot;ftdf3.csv&quot;); types = [String,  Float64, Float64, String, String, String, String, String, Float64]) |&gt; DataFrame
+
+
+devday = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;,  &quot;devday.csv&quot;); types = [Float64, String, String, String ]) |&gt; DataFrame</code></pre><p><img src="../plot1.png" alt/></p><p>Metida result:</p><pre><code class="language-julia hljs">lmm = LMM(@formula(response ~1 + factor*time), rds;
+random = VarEffect(@covstr(1 + time|subject&amp;factor), CSH),
+)
+fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1 + factor + time + factor &amp; time
+Random 1: 
+    Model: :(1 + time)|:(subject &amp; factor)
+    Type: CSH (3), Subjects: 40
+Repeated: 
+    Residual only
+Blocks: 40, Maximum block size: 10
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 1300.18    BIC: 1324.11
+
+    Fixed-effects parameters:
+──────────────────────────────────────────────────────────
+                        Coef.  Std. Error      z  Pr(&gt;|z|)
+──────────────────────────────────────────────────────────
+(Intercept)         22.1331     0.304339   72.73    &lt;1e-99
+factor: 1.0          2.00049    0.430401    4.65    &lt;1e-05
+time                 1.11853    0.0264038  42.36    &lt;1e-99
+factor: 1.0 &amp; time   0.404971   0.0373406  10.85    &lt;1e-26
+──────────────────────────────────────────────────────────
+    Variance components:
+    θ vector: [1.2401, 0.101122, -0.0427208, 0.985061]
+  Random 1   σ² (Intercept)   var   1.53785
+  Random 1   σ² time          var   0.0102257
+  Random 1   ρ                rho   -0.0427208
+  Residual   σ²               var   0.970345
+</code></pre><p>MixedModels result:</p><pre><code class="language-julia hljs">fm = @formula(response ~ 1 + factor*time + (1 + time|subject&amp;factor))
+mm = fit(MixedModel, fm, rds, REML=true)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear mixed model fit by REML
+ response ~ 1 + factor + time + factor &amp; time + (1 + time | subject &amp; factor)
+ REML criterion at convergence: 1300.18075981796
+
+Variance components:
+                    Column   Variance Std.Dev.   Corr.
+subject &amp; factor (Intercept)  1.537847 1.240100
+                 time         0.010226 0.101122 -0.04
+Residual                      0.970345 0.985061
+ Number of obs: 400; levels of grouping factors: 40
+
+  Fixed-effects parameters:
+──────────────────────────────────────────────────────────
+                        Coef.  Std. Error      z  Pr(&gt;|z|)
+──────────────────────────────────────────────────────────
+(Intercept)         22.1331     0.304338   72.73    &lt;1e-99
+factor: 1.0          2.00049    0.430399    4.65    &lt;1e-05
+time                 1.11853    0.0264038  42.36    &lt;1e-99
+factor: 1.0 &amp; time   0.404971   0.0373406  10.85    &lt;1e-26
+──────────────────────────────────────────────────────────</code></pre><h2 id="Example-2-Two-random-factors-(Penicillin-data)"><a class="docs-heading-anchor" href="#Example-2-Two-random-factors-(Penicillin-data)">Example 2 - Two random factors (Penicillin data)</a><a id="Example-2-Two-random-factors-(Penicillin-data)-1"></a><a class="docs-heading-anchor-permalink" href="#Example-2-Two-random-factors-(Penicillin-data)" title="Permalink"></a></h2><p>Metida:</p><pre><code class="language-julia hljs">df          = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;, &quot;Penicillin.csv&quot;); types = [String, Float64, String, String]) |&gt; DataFrame
+df.diameter = float.(df.diameter)
+
+lmm = LMM(@formula(diameter ~ 1), df;
+random = [VarEffect(@covstr(1|plate), SI), VarEffect(@covstr(1|sample), SI)]
+)
+fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: diameter ~ 1
+Random 1: 
+    Model: 1|plate
+    Type: SI (1), Subjects: 24
+Random 2: 
+    Model: 1|sample
+    Type: SI (1), Subjects: 6
+Repeated: 
+    Residual only
+Blocks: 1, Maximum block size: 144
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 330.861    BIC: 345.749
+
+    Fixed-effects parameters:
+─────────────────────────────────────────────────
+               Coef.  Std. Error      z  Pr(&gt;|z|)
+─────────────────────────────────────────────────
+(Intercept)  22.9722    0.808573  28.41    &lt;1e-99
+─────────────────────────────────────────────────
+    Variance components:
+    θ vector: [0.846704, 1.93156, 0.549923]
+  Random 1   σ²    var   0.716908
+  Random 2   σ²    var   3.73092
+  Residual   σ²    var   0.302415
+</code></pre><p>MixedModels:</p><pre><code class="language-julia hljs">fm2 = @formula(diameter ~ 1 + (1|plate) + (1|sample))
+mm = fit(MixedModel, fm2, df, REML=true)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear mixed model fit by REML
+ diameter ~ 1 + (1 | plate) + (1 | sample)
+ REML criterion at convergence: 330.8605889910177
+
+Variance components:
+            Column   Variance Std.Dev.
+plate    (Intercept)  0.716908 0.846704
+sample   (Intercept)  3.730916 1.931558
+Residual              0.302415 0.549923
+ Number of obs: 144; levels of grouping factors: 24, 6
+
+  Fixed-effects parameters:
+─────────────────────────────────────────────────
+               Coef.  Std. Error      z  Pr(&gt;|z|)
+─────────────────────────────────────────────────
+(Intercept)  22.9722    0.808573  28.41    &lt;1e-99
+─────────────────────────────────────────────────</code></pre><h2 id="Example-3-Repeated-ARMA/AR/ARH"><a class="docs-heading-anchor" href="#Example-3-Repeated-ARMA/AR/ARH">Example 3 - Repeated ARMA/AR/ARH</a><a id="Example-3-Repeated-ARMA/AR/ARH-1"></a><a class="docs-heading-anchor-permalink" href="#Example-3-Repeated-ARMA/AR/ARH" title="Permalink"></a></h2><pre><code class="language-julia hljs">rds = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;,  &quot;1freparma.csv&quot;); types = [String, String, Float64, Float64]) |&gt; DataFrame</code></pre><p><img src="../plot2.png" alt/></p><p>ARMA:</p><pre><code class="language-julia hljs">lmm = LMM(@formula(response ~ 1 + factor*time), rds;
+random = VarEffect(@covstr(factor|subject&amp;factor), DIAG),
+repeated = VarEffect(@covstr(1|subject&amp;factor), ARMA),
+)
+fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1 + factor + time + factor &amp; time
+Random 1: 
+    Model: factor|:(subject &amp; factor)
+    Type: DIAG (2), Subjects: 24
+Repeated: 
+    Model: 1|:(subject &amp; factor)
+    Type: ARMA (3)
+Blocks: 24, Maximum block size: 10
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 709.14    BIC: 736.459
+
+    Fixed-effects parameters:
+──────────────────────────────────────────────────────────
+                        Coef.  Std. Error      z  Pr(&gt;|z|)
+──────────────────────────────────────────────────────────
+(Intercept)         44.3896     1.35084    32.86    &lt;1e-99
+factor: 1.0          5.40834    1.60921     3.36    0.0008
+time                 0.508736   0.0481765  10.56    &lt;1e-25
+factor: 1.0 &amp; time   0.286837   0.0681318   4.21    &lt;1e-04
+──────────────────────────────────────────────────────────
+    Variance components:
+    θ vector: [4.53791, 2.8059, 1.12292, 0.625323, 0.713154]
+  Random 1   σ² factor: 0.0   var   20.5926
+  Random 1   σ² factor: 1.0   var   7.87307
+  Residual   σ²               var   1.26095
+  Residual   γ                rho   0.625323
+  Residual   ρ                rho   0.713154
+</code></pre><p>AR:</p><pre><code class="language-julia hljs">lmm = Metida.LMM(@formula(response ~ 1 + factor*time), rds;
+random = VarEffect(@covstr(factor|subject&amp;factor), DIAG),
+repeated = VarEffect(@covstr(1|subject&amp;factor), AR),
+)
+fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1 + factor + time + factor &amp; time
+Random 1: 
+    Model: factor|:(subject &amp; factor)
+    Type: DIAG (2), Subjects: 24
+Repeated: 
+    Model: 1|:(subject &amp; factor)
+    Type: AR (2)
+Blocks: 24, Maximum block size: 10
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 710.096    BIC: 731.952
+
+    Fixed-effects parameters:
+──────────────────────────────────────────────────────────
+                        Coef.  Std. Error      z  Pr(&gt;|z|)
+──────────────────────────────────────────────────────────
+(Intercept)         44.3915     1.34686    32.96    &lt;1e-99
+factor: 1.0          5.39757    1.60271     3.37    0.0008
+time                 0.508075   0.0456524  11.13    &lt;1e-28
+factor: 1.0 &amp; time   0.290317   0.0645622   4.50    &lt;1e-05
+──────────────────────────────────────────────────────────
+    Variance components:
+    θ vector: [4.54797, 2.82342, 1.05771, 0.576979]
+  Random 1   σ² factor: 0.0   var   20.684
+  Random 1   σ² factor: 1.0   var   7.9717
+  Residual   σ²               var   1.11875
+  Residual   ρ                rho   0.576979
+</code></pre><p>ARH:</p><pre><code class="language-julia hljs">lmm = Metida.LMM(@formula(response ~ 1 + factor*time), rds;
+random = VarEffect(@covstr(factor|subject&amp;factor), DIAG),
+repeated = VarEffect(@covstr(1|subject&amp;factor), ARH),
+)
+fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1 + factor + time + factor &amp; time
+Random 1: 
+    Model: factor|:(subject &amp; factor)
+    Type: DIAG (2), Subjects: 24
+Repeated: 
+    Model: 1|:(subject &amp; factor)
+    Type: ARH (2)
+Blocks: 24, Maximum block size: 10
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 710.096    BIC: 731.952
+
+    Fixed-effects parameters:
+──────────────────────────────────────────────────────────
+                        Coef.  Std. Error      z  Pr(&gt;|z|)
+──────────────────────────────────────────────────────────
+(Intercept)         44.3915     1.34686    32.96    &lt;1e-99
+factor: 1.0          5.39757    1.60271     3.37    0.0008
+time                 0.508075   0.0456524  11.13    &lt;1e-28
+factor: 1.0 &amp; time   0.290317   0.0645622   4.50    &lt;1e-05
+──────────────────────────────────────────────────────────
+    Variance components:
+    θ vector: [4.54797, 2.82342, 1.05771, 0.576979]
+  Random 1   σ² factor: 0.0   var   20.684
+  Random 1   σ² factor: 1.0   var   7.9717
+  Residual   σ² (Intercept)   var   1.11875
+  Residual   ρ                rho   0.576979
+</code></pre><h2 id="Example-4-SAS-relation"><a class="docs-heading-anchor" href="#Example-4-SAS-relation">Example 4 - SAS relation</a><a id="Example-4-SAS-relation-1"></a><a class="docs-heading-anchor-permalink" href="#Example-4-SAS-relation" title="Permalink"></a></h2><h3 id="Model-1"><a class="docs-heading-anchor" href="#Model-1">Model 1</a><a id="Model-1-1"></a><a class="docs-heading-anchor-permalink" href="#Model-1" title="Permalink"></a></h3><pre><code class="nohighlight hljs">df0 = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;, &quot;df0.csv&quot;)) |&gt; DataFrame
+
+lmm = LMM(@formula(var ~ sequence + period + formulation), df0;
+random   = VarEffect(@covstr(formulation|subject), CSH),
+repeated = VarEffect(@covstr(formulation|subject), DIAG),
+)
+fit!(lmm)</code></pre><p>SAS code:</p><pre><code class="nohighlight hljs">PROC MIXED data=df0;
+CLASSES subject sequence period formulation;
+MODEL  var = sequence period formulation/ DDFM=SATTERTH s;
+RANDOM  formulation/TYPE=CSH SUB=subject G V;
+REPEATED/GRP=formulation SUB=subject R;
+RUN;</code></pre><h3 id="Model-2"><a class="docs-heading-anchor" href="#Model-2">Model 2</a><a id="Model-2-1"></a><a class="docs-heading-anchor-permalink" href="#Model-2" title="Permalink"></a></h3><pre><code class="nohighlight hljs">lmm = LMM(
+    @formula(var ~ sequence + period + formulation), df0;
+    random   = VarEffect(@covstr(formulation|subject), SI),
+    repeated = VarEffect(@covstr(formulation|subject), DIAG),
+)
+fit!(lmm)</code></pre><p>SAS code:</p><pre><code class="nohighlight hljs">PROC MIXED data=df0;
+CLASSES subject sequence period formulation;
+MODEL  var = sequence period formulation/ DDFM=SATTERTH s;
+RANDOM  formulation/TYPE=VC SUB=subject G V;
+REPEATED/GRP=formulation SUB=subject R;
+RUN;</code></pre><h3 id="Model-3"><a class="docs-heading-anchor" href="#Model-3">Model 3</a><a id="Model-3-1"></a><a class="docs-heading-anchor-permalink" href="#Model-3" title="Permalink"></a></h3><pre><code class="nohighlight hljs">lmm = LMM(@formula(var ~ sequence + period + formulation), df0;
+    random = VarEffect(@covstr(subject|1), SI)
+    )
+fit!(lmm)</code></pre><p>SAS code:</p><pre><code class="nohighlight hljs">PROC MIXED data=df0;
+CLASSES subject sequence period formulation;
+MODEL  var = sequence period formulation/ DDFM=SATTERTH s;
+RANDOM  subject/TYPE=VC G V;
+RUN;</code></pre><h2 id="Unstructured-covariance"><a class="docs-heading-anchor" href="#Unstructured-covariance">Unstructured covariance</a><a id="Unstructured-covariance-1"></a><a class="docs-heading-anchor-permalink" href="#Unstructured-covariance" title="Permalink"></a></h2><p>Unstructured covariance example.</p><p>Metida result:</p><pre><code class="language-julia hljs">lmm = Metida.LMM(@formula(response~factor), rds2;
+    random = Metida.VarEffect(Metida.@covstr(r1|subject), UN),
+    )
+Metida.fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ factor
+Random 1: 
+    Model: r1|subject
+    Type: UN (6), Subjects: 24
+Repeated: 
+    Residual only
+Blocks: 24, Maximum block size: 7
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 705.382    BIC: 741.166
+
+    Fixed-effects parameters:
+──────────────────────────────────────────────────
+                Coef.  Std. Error      z  Pr(&gt;|z|)
+──────────────────────────────────────────────────
+(Intercept)   40.1983    0.791652  50.78    &lt;1e-99
+factor       -11.0271    1.11956   -9.85    &lt;1e-22
+──────────────────────────────────────────────────
+    Variance components:
+    θ vector: [2.91848, 3.56669, 4.59709, 0.458287, 0.463127, 0.575315, 1.00823]
+  Random 1   σ² r1: A           var   8.51753
+  Random 1   σ² r1: B           var   12.7213
+  Random 1   σ² r1: C           var   21.1332
+  Random 1   ρ: r1: A × r1: B   rho   0.458287
+  Random 1   ρ: r1: A × r1: C   rho   0.463127
+  Random 1   ρ: r1: B × r1: C   rho   0.575315
+  Residual   σ²                 var   1.01653
+</code></pre><p>MixedModels result:</p><pre><code class="language-julia hljs">mm = fit(MixedModel, @formula(response ~ factor+ (0+r1|subject)), rds2, REML = true)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear mixed model fit by REML
+ response ~ 1 + factor + (0 + r1 | subject)
+ REML criterion at convergence: 705.3822331523729
+
+Variance components:
+         ColumnVariance Std.Dev.  Corr.
+subject  r1: A   8.51697 2.91838
+         r1: B  12.72177 3.56676 +0.46
+         r1: C  21.13445 4.59722 +0.46 +0.58
+Residual         1.01654 1.00824
+ Number of obs: 168; levels of grouping factors: 24
+
+  Fixed-effects parameters:
+──────────────────────────────────────────────────
+                Coef.  Std. Error      z  Pr(&gt;|z|)
+──────────────────────────────────────────────────
+(Intercept)   40.1984    0.791645  50.78    &lt;1e-99
+factor       -11.0274    1.11956   -9.85    &lt;1e-22
+──────────────────────────────────────────────────</code></pre><h2 id="Covariance-modifiers-(Experimental)"><a class="docs-heading-anchor" href="#Covariance-modifiers-(Experimental)">Covariance modifiers (Experimental)</a><a id="Covariance-modifiers-(Experimental)-1"></a><a class="docs-heading-anchor-permalink" href="#Covariance-modifiers-(Experimental)" title="Permalink"></a></h2><p>Two structures in Metida are not covariance structures in their own right but <strong>modifiers of an R-part block that has already been built</strong>: <code>ACOV(type)</code> adds a correlation term to it, <code>BAND(k)</code> masks one out of it. Both are used as a <em>subsequent</em> repeated effect and both read what the preceding effects wrote.</p><pre><code class="nohighlight hljs">  repeated = [ VarEffect(@covstr(&lt;variance factor&gt; | &lt;block 1&gt;), &lt;structure&gt;),
+               VarEffect(@covstr(1                 | &lt;block 2&gt;), &lt;modifier&gt;)  ]</code></pre><p>A modifier in the first position is an error: at that point the block is still all zeros, so there is nothing to augment or to mask and the modifier&#39;s parameter is unidentifiable.</p><h3 id="ACOV-augmented-covariance"><a class="docs-heading-anchor" href="#ACOV-augmented-covariance"><code>ACOV</code> - augmented covariance</a><a id="ACOV-augmented-covariance-1"></a><a class="docs-heading-anchor-permalink" href="#ACOV-augmented-covariance" title="Permalink"></a></h3><p><code>ACOV</code> reads the variances already sitting on the diagonal of the block and adds a correlation computed from them:</p><p class="math-container">\[R_{mn} \;\mathrel{+}=\; \sqrt{R_{mm} R_{nn}} \cdot \varrho^{\,|n-m|}
+\qquad \texttt{ACOV(AR)}\]</p><p class="math-container">\[R_{mn} \;\mathrel{+}=\; \sqrt{R_{mm} R_{nn}} \cdot \varrho
+\qquad \texttt{ACOV(CS)}\]</p><p class="math-container">\[R_{mn} \;\mathrel{+}=\; \sqrt{R_{mm} R_{nn}} \cdot \varrho^{\,d(m,n)}
+\qquad \texttt{ACOV(SPPOW)}\]</p><p>where <span>$m, n$</span> are row positions <strong>inside the sub-block selected by the modifier&#39;s own blocking factor</strong>, and <span>$d(m,n)$</span> is the Euclidean distance between rows <span>$m$</span> and <span>$n$</span> of the modifier&#39;s model matrix. The modifier contributes exactly one parameter, <span>$\varrho$</span>, and no variance parameters.</p><p>The point of this is to <strong>separate the variance model from the correlation model</strong>. A built-in structure ties the two together: <code>ARH(r1|subject)</code> means &quot;heterogeneous variances by <code>r1</code>, autoregressive correlation across the rows of <code>subject</code>&quot; - one factor, one blocking. With <code>ACOV</code> the two halves are written independently, each with its own factor and its own blocking.</p><h4 id="Equivalence-identities"><a class="docs-heading-anchor" href="#Equivalence-identities">Equivalence identities</a><a id="Equivalence-identities-1"></a><a class="docs-heading-anchor-permalink" href="#Equivalence-identities" title="Permalink"></a></h4><p>With the same blocking factor on both effects, the composition reproduces the built-in structure. These are the self-checks:</p><table><tr><th style="text-align: right">Composition</th><th style="text-align: right">Equivalent built-in</th><th style="text-align: right"><span>$-2\log REML$</span></th></tr><tr><td style="text-align: right"><code>SI</code> + <code>ACOV(AR)</code></td><td style="text-align: right"><code>AR</code></td><td style="text-align: right">833.887</td></tr><tr><td style="text-align: right"><code>DIAG</code> + <code>ACOV(AR)</code></td><td style="text-align: right"><code>ARH</code></td><td style="text-align: right">821.402</td></tr><tr><td style="text-align: right"><code>DIAG</code> + <code>ACOV(CS)</code></td><td style="text-align: right"><code>CSH</code></td><td style="text-align: right">862.131</td></tr></table><p>The two parameterisations reach points about <span>$10^{-12}$</span> apart - ordinary optimiser tolerance, not different models.</p><pre><code class="language-julia hljs">lmm1 = Metida.LMM(@formula(response ~ 1), rds2;
+    repeated = [Metida.VarEffect(Metida.@covstr(r1|subject), Metida.DIAG),
+                Metida.VarEffect(Metida.@covstr(1|subject), Metida.ACOV(Metida.AR))])
+Metida.fit!(lmm1)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1
+Random 1: 
+   No
+Repeated: 
+    Model: r1|subject
+    Type: DIAG (3)
+    Model: 1|subject
+    Type: ACOV(AR) (1)
+Blocks: 24, Maximum block size: 7
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 821.402    BIC: 841.874
+
+    Fixed-effects parameters:
+─────────────────────────────────────────────────
+               Coef.  Std. Error      z  Pr(&gt;|z|)
+─────────────────────────────────────────────────
+(Intercept)  34.5061    0.961804  35.88    &lt;1e-99
+─────────────────────────────────────────────────
+    Variance components:
+    θ vector: [6.44278, 5.40009, 7.00676, 0.919938]
+  Residual 1   σ² r1: A   var   41.5094
+  Residual 1   σ² r1: B   var   29.161
+  Residual 1   σ² r1: C   var   49.0947
+  Residual 2   ρ          rho   0.919938
+</code></pre><pre><code class="language-julia hljs">lmm2 = Metida.LMM(@formula(response ~ 1), rds2;
+    repeated = [Metida.VarEffect(Metida.@covstr(r1|subject), Metida.ARH)])
+Metida.fit!(lmm2)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1
+Random 1: 
+   No
+Repeated: 
+    Model: r1|subject
+    Type: ARH (4)
+Blocks: 24, Maximum block size: 7
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 821.402    BIC: 841.874
+
+    Fixed-effects parameters:
+─────────────────────────────────────────────────
+               Coef.  Std. Error      z  Pr(&gt;|z|)
+─────────────────────────────────────────────────
+(Intercept)  34.5061    0.961804  35.88    &lt;1e-99
+─────────────────────────────────────────────────
+    Variance components:
+    θ vector: [6.44278, 5.40009, 7.00676, 0.919938]
+  Residual   σ² r1: A   var   41.5094
+  Residual   σ² r1: B   var   29.161
+  Residual   σ² r1: C   var   49.0947
+  Residual   ρ          rho   0.919938
+</code></pre><p>R-part of the variance-covariance matrix:</p><pre><code class="language-julia hljs">Metida.rmatrix(lmm1, 1)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">7×7 LinearAlgebra.Symmetric{Float64, Matrix{Float64}}:
+ 41.5094  38.1861  35.1289  27.0863  24.9178  29.7429  27.3616
+ 38.1861  41.5094  38.1861  29.4437  27.0863  32.3314  29.7429
+ 35.1289  38.1861  41.5094  32.0061  29.4437  35.1452  32.3314
+ 27.0863  29.4437  32.0061  29.161   26.8263  32.021   29.4574
+ 24.9178  27.0863  29.4437  26.8263  29.161   34.8078  32.021
+ 29.7429  32.3314  35.1452  32.021   34.8078  49.0946  45.164
+ 27.3616  29.7429  32.3314  29.4574  32.021   45.164   49.0946</code></pre><p>So on its own this composition buys nothing. It is the <em>decoupled</em> use - a different factor or a different blocking on each half - that <code>ACOV</code> exists for.</p><h4 id="The-action-keyword"><a class="docs-heading-anchor" href="#The-action-keyword">The <code>action</code> keyword</a><a id="The-action-keyword-1"></a><a class="docs-heading-anchor-permalink" href="#The-action-keyword" title="Permalink"></a></h4><p><code>action</code> decides what happens when the cell the modifier is about to write into is <strong>already not zero</strong>:</p><table><tr><th style="text-align: right"><code>action</code></th><th style="text-align: right">behaviour on a nonzero cell</th></tr><tr><td style="text-align: right">0 (default)</td><td style="text-align: right">add</td></tr><tr><td style="text-align: right">1</td><td style="text-align: right">replace</td></tr><tr><td style="text-align: right">2</td><td style="text-align: right">keep the existing value</td></tr><tr><td style="text-align: right">3 / 4 / 5</td><td style="text-align: right">as 0 / 1 / 2, with a warning at construction</td></tr><tr><td style="text-align: right">&gt; 5</td><td style="text-align: right">error</td></tr></table><p>On a <strong>diagonal</strong> base (<code>SI</code>, <code>DIAG</code>) no covariance cell is ever nonzero, so every value of <code>action</code> yields the same model (821.402 for <code>DIAG</code> + <code>ACOV(AR)</code>), and a warning says the keyword has no effect. On a non-diagonal base the values differ as intended:</p><table><tr><th style="text-align: right">base</th><th style="text-align: right"><code>action</code></th><th style="text-align: right"><span>$-2\log REML$</span></th></tr><tr><td style="text-align: right"><code>CS(r1|subject)</code></td><td style="text-align: right">0 - add</td><td style="text-align: right">834.553</td></tr><tr><td style="text-align: right"><code>CS(r1|subject)</code></td><td style="text-align: right">1 - replace</td><td style="text-align: right">833.887</td></tr><tr><td style="text-align: right"><code>CS(r1|subject)</code></td><td style="text-align: right">2 - keep</td><td style="text-align: right">876.651</td></tr></table><p><code>action = 1</code> erases the <code>CS</code> covariance and leaves only the <code>AR</code> increment, which is why it coincides with <code>SI</code> + <code>ACOV(AR)</code> and with plain <code>AR</code> (833.887). <code>action = 2</code> makes <span>$\varrho$</span> inert on every cell the base already filled.</p><h3 id="ACOV(SPPOW)-lag-as-a-distance,-not-a-row-number"><a class="docs-heading-anchor" href="#ACOV(SPPOW)-lag-as-a-distance,-not-a-row-number"><code>ACOV(SPPOW)</code> - lag as a distance, not a row number</a><a id="ACOV(SPPOW)-lag-as-a-distance,-not-a-row-number-1"></a><a class="docs-heading-anchor-permalink" href="#ACOV(SPPOW)-lag-as-a-distance,-not-a-row-number" title="Permalink"></a></h3><div class="admonition is-warning" id="AR-lag-is-a-row-position,-not-a-time-value-f7ad14a28c7b4660"><header class="admonition-header">`AR` lag is a row position, not a time value<a class="admonition-anchor" href="#AR-lag-is-a-row-position,-not-a-time-value-f7ad14a28c7b4660" title="Permalink"></a></header><div class="admonition-body"><p><code>ACOV(AR)</code> - exactly like the built-in <code>AR</code>, <code>ARH</code> and <code>TOEP</code> - uses <span>$|n-m|$</span>, the difference of <strong>row positions inside the block</strong>, as the lag. No time column is consulted, so reordering the rows of the data frame changes the model.</p></div></div><p><code>ACOV(SPPOW)</code> takes the lag from the Euclidean distance between the rows of its own model matrix, so the correlation follows the actual spacing of a time or coordinate variable and does not depend on how the rows happen to be ordered:</p><table><tr><th style="text-align: right">row order</th><th style="text-align: right"><code>ACOV(AR)</code></th><th style="text-align: right"><code>ACOV(CS)</code></th><th style="text-align: right"><code>ACOV(SPPOW)</code></th></tr><tr><td style="text-align: right">as supplied</td><td style="text-align: right">821.402</td><td style="text-align: right">862.131</td><td style="text-align: right">821.402</td></tr><tr><td style="text-align: right">sorted by <code>r1</code> descending</td><td style="text-align: right">812.900</td><td style="text-align: right">862.131</td><td style="text-align: right">821.402</td></tr><tr><td style="text-align: right">sorted by <code>subject</code>, then by the time column</td><td style="text-align: right">821.402</td><td style="text-align: right">862.131</td><td style="text-align: right">821.402</td></tr></table><p><code>ACOV(CS)</code> is exchangeable and therefore immune by construction. <code>ACOV(SPPOW)</code> is immune because it reads the coordinate. On an evenly spaced grid it reproduces <code>ACOV(AR)</code> exactly.</p><p>The coordinate must be <strong>numeric</strong>: passed as a categorical column it becomes an indicator matrix, every pair of distinct rows is then at distance <span>$\sqrt 2$</span>, and the structure silently degenerates into <code>ACOV(CS)</code>.</p><pre><code class="language-julia hljs">rds2.pn = parse.(Float64, rds2.p)   # the time column as a number, not a factor
+
+lmm = Metida.LMM(@formula(response ~ 1), rds2;
+    repeated = [Metida.VarEffect(Metida.@covstr(r1|subject), Metida.DIAG),
+                Metida.VarEffect(Metida.@covstr(pn|subject), Metida.ACOV(Metida.SPPOW))])
+Metida.fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1
+Random 1: 
+   No
+Repeated: 
+    Model: r1|subject
+    Type: DIAG (3)
+    Model: pn|subject
+    Type: ACOV(SPPOW) (1)
+Blocks: 24, Maximum block size: 7
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 821.402    BIC: 841.874
+
+    Fixed-effects parameters:
+─────────────────────────────────────────────────
+               Coef.  Std. Error      z  Pr(&gt;|z|)
+─────────────────────────────────────────────────
+(Intercept)  34.5061    0.961804  35.88    &lt;1e-99
+─────────────────────────────────────────────────
+    Variance components:
+    θ vector: [6.44278, 5.40009, 7.00676, 0.919938]
+  Residual 1   σ² r1: A   var   41.5094
+  Residual 1   σ² r1: B   var   29.161
+  Residual 1   σ² r1: C   var   49.0947
+  Residual 2   ρ          rho   0.919938
+</code></pre><p>For unequally spaced visits this is the only correct choice of the three.</p><h3 id="BAND(k)-banding-an-arbitrary-structure"><a class="docs-heading-anchor" href="#BAND(k)-banding-an-arbitrary-structure"><code>BAND(k)</code> - banding an arbitrary structure</a><a id="BAND(k)-banding-an-arbitrary-structure-1"></a><a class="docs-heading-anchor-permalink" href="#BAND(k)-banding-an-arbitrary-structure" title="Permalink"></a></h3><p><code>BAND(k)</code> zeroes every covariance cell whose within-block lag exceeds <code>k</code>, leaving the diagonal and the first <code>k</code> lags untouched. It contributes <strong>no parameters</strong>:</p><p class="math-container">\[R_{mn} \;\leftarrow\; 0 \quad \text{for } |n-m| &gt; k\]</p><p>Banded variants previously existed only for the Toeplitz family (<code>TOEPP</code>, <code>TOEPHP</code>). <code>BAND</code> supplies them for <code>CSH</code>, <code>ARH</code>, <code>UN</code>, the spatial structures and anything else that can precede it - covariance tapering with no extra parameters.</p><pre><code class="language-julia hljs">lmm = Metida.LMM(@formula(response ~ 1), rds2;
+    repeated = [Metida.VarEffect(Metida.@covstr(r1|subject), Metida.CSH),
+                Metida.VarEffect(Metida.@covstr(1|subject), Metida.BAND(2))])
+Metida.fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ 1
+Random 1: 
+   No
+Repeated: 
+    Model: r1|subject
+    Type: CSH (4)
+    Model: 1|subject
+    Type: BAND(2) (0)
+Blocks: 24, Maximum block size: 7
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 934.844    BIC: 955.316
+
+    Fixed-effects parameters:
+─────────────────────────────────────────────────
+               Coef.  Std. Error      z  Pr(&gt;|z|)
+─────────────────────────────────────────────────
+(Intercept)  34.6395    0.581793  59.54    &lt;1e-99
+─────────────────────────────────────────────────
+    Variance components:
+    θ vector: [5.00893, 4.52259, 5.92381, 0.486899]
+  Residual 1   σ² r1: A   var   25.0894
+  Residual 1   σ² r1: B   var   20.4538
+  Residual 1   σ² r1: C   var   35.0915
+  Residual 1   ρ          rho   0.486899
+</code></pre><pre><code class="language-julia hljs">Metida.rmatrix(lmm, 1)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">7×7 LinearAlgebra.Symmetric{Float64, Matrix{Float64}}:
+ 25.0893  12.216   12.216    0.0       0.0       0.0      0.0
+ 12.216   25.0893  12.216   11.0299    0.0       0.0      0.0
+ 12.216   12.216   25.0893  11.0299   11.0299    0.0      0.0
+  0.0     11.0299  11.0299  20.4538    9.95895  13.0445   0.0
+  0.0      0.0     11.0299   9.95895  20.4538   13.0445  13.0445
+  0.0      0.0      0.0     13.0445   13.0445   35.0915  17.086
+  0.0      0.0      0.0      0.0      13.0445   17.086   35.0915</code></pre><p>Cross-check against an existing structure, and the no-op at the far end:</p><table><tr><th style="text-align: right">model</th><th style="text-align: right"><span>$\theta$</span> length</th><th style="text-align: right"><span>$-2\log REML$</span></th></tr><tr><td style="text-align: right"><code>CSH</code> + <code>BAND(1)</code></td><td style="text-align: right">4</td><td style="text-align: right">963.058</td></tr><tr><td style="text-align: right"><code>TOEPHP(2)</code></td><td style="text-align: right">4</td><td style="text-align: right"><strong>963.058</strong></td></tr><tr><td style="text-align: right"><code>CSH</code> + <code>BAND(6)</code> (<span>$k \ge$</span> block size)</td><td style="text-align: right">4</td><td style="text-align: right">862.131</td></tr><tr><td style="text-align: right"><code>CSH</code></td><td style="text-align: right">4</td><td style="text-align: right"><strong>862.131</strong></td></tr></table><div class="admonition is-info" id="BAND(k)-across-k-is-a-family-of-equal-dimension,-non-nested-models-6f8f789105beac0c"><header class="admonition-header">`BAND(k)` across `k` is a family of equal-dimension, non-nested models<a class="admonition-anchor" href="#BAND(k)-across-k-is-a-family-of-equal-dimension,-non-nested-models-6f8f789105beac0c" title="Permalink"></a></header><div class="admonition-body"><p>Masking fixes no free parameter - the <span>$\theta$</span> of <code>CSH</code> + <code>BAND(k)</code> is the <span>$\theta$</span> of <code>CSH</code> for every <code>k</code>. So two different <code>k</code> give two 4-parameter families, neither contained in the other, and <span>$-2\log REML$</span> need not be monotone in <code>k</code>:</p><table><tr><th style="text-align: right"><code>k</code></th><th style="text-align: right">1</th><th style="text-align: right">2</th><th style="text-align: right">3</th><th style="text-align: right">4</th><th style="text-align: right">5</th><th style="text-align: right">6</th></tr><tr><td style="text-align: right"><span>$-2\log REML$</span></td><td style="text-align: right">963.058</td><td style="text-align: right">934.844</td><td style="text-align: right">934.894</td><td style="text-align: right">925.058</td><td style="text-align: right">896.997</td><td style="text-align: right">862.131</td></tr></table><p>The <span>$k=3$</span> value above is worse than <span>$k=2$</span>, and it is reproducible from either starting point - this is the non-nesting, not a convergence failure. Compare candidates by AIC, and do not read a likelihood-ratio test into a change of <code>k</code>.</p></div></div><div class="admonition is-info" id="Why-there-is-no-BLOCK-modifier-69536d0204604656"><header class="admonition-header">Why there is no `BLOCK` modifier<a class="admonition-anchor" href="#Why-there-is-no-BLOCK-modifier-69536d0204604656" title="Permalink"></a></header><div class="admonition-body"><p>A modifier that zeroed correlations according to a <em>factor</em> would be redundant. <span>$\log|V|$</span> and <span>$r&#39;V^{-1}r$</span> are block separable, so a factor-shaped mask is numerically identical to blocking by that factor - same answer, computed more slowly on larger blocks padded with zeros. And that masking already comes for free: each effect writes only into the sub-blocks its own factor selects, so zeros between the levels of a factor appear by themselves.</p><p>A <strong>band</strong> is different: it is not block diagonal. Lag 1 connects row 3 to row 4 across any grouping boundary, and no blocking factor expresses that. That is what <code>BAND</code> is for.</p></div></div><h3 id="Blocking-read-this-before-choosing-factors"><a class="docs-heading-anchor" href="#Blocking-read-this-before-choosing-factors">Blocking - read this before choosing factors</a><a id="Blocking-read-this-before-choosing-factors-1"></a><a class="docs-heading-anchor-permalink" href="#Blocking-read-this-before-choosing-factors" title="Permalink"></a></h3><div class="admonition is-warning" id="A-modifier&#39;s-blocking-factor-enters-the-model&#39;s-partition-6772c7c269010146"><header class="admonition-header">A modifier&#39;s blocking factor enters the model&#39;s partition<a class="admonition-anchor" href="#A-modifier&#39;s-blocking-factor-enters-the-model&#39;s-partition-6772c7c269010146" title="Permalink"></a></header><div class="admonition-body"><p>Metida builds the block-diagonal partition of <span>$V$</span> from the subject groupings of all random effects and of every <strong>non-diagonal</strong> repeated effect. <code>ACOV</code> and <code>BAND</code> are both non-diagonal, so <strong>their factors join that union</strong>, while a <code>SI</code> or <code>DIAG</code> first effect does not.</p><p>Consequence: in a model whose only non-diagonal effect is the modifier, the blocking of the whole model is dictated by the modifier alone. Narrowing its factor narrows every block, which is a <strong>different model</strong>, not a refinement of the same one:</p><table><tr><th style="text-align: right"><code>repeated</code></th><th style="text-align: right">blocks</th><th style="text-align: right">block size</th><th style="text-align: right"><span>$-2\log REML$</span></th></tr><tr><td style="text-align: right"><code>DIAG(r1|subject)</code> + <code>ACOV(AR)(1|subject)</code></td><td style="text-align: right">24</td><td style="text-align: right">7</td><td style="text-align: right">821.402</td></tr><tr><td style="text-align: right"><code>DIAG(r1|subject)</code> + <code>ACOV(AR)(1|subject&amp;r2)</code></td><td style="text-align: right">48</td><td style="text-align: right">5</td><td style="text-align: right">800.761</td></tr><tr><td style="text-align: right"><code>DIAG(r1|subject)</code> + <code>ACOV(AR)(1|subject&amp;r1)</code></td><td style="text-align: right">72</td><td style="text-align: right">3</td><td style="text-align: right">798.992</td></tr><tr><td style="text-align: right"><code>CS(r1|subject)</code> + <code>ACOV(AR)(1|subject&amp;r1)</code></td><td style="text-align: right">24</td><td style="text-align: right">7</td><td style="text-align: right">799.613</td></tr></table><p>To apply a correlation <strong>only inside nested sub-blocks while keeping the parent block intact</strong>, the first effect must itself be non-diagonal (the last row): <code>CS</code> keeps the subject-level block, and <code>ACOV</code> then adds correlation only within <code>subject &amp; r1</code>.</p></div></div><pre><code class="language-julia hljs">lmm = Metida.LMM(@formula(response ~ 1), rds2;
+    repeated = [Metida.VarEffect(Metida.@covstr(r1|subject), Metida.CS),
+                Metida.VarEffect(Metida.@covstr(1|subject&amp;r1), Metida.ACOV(Metida.AR))])
+Metida.fit!(lmm)
+Metida.rmatrix(lmm, 1)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">7×7 LinearAlgebra.Symmetric{Float64, Matrix{Float64}}:
+ 41.1428    40.1551    40.1551    -0.987677  -0.987677  -0.987677  -0.987677
+ 40.1551    41.1428    40.1551    -0.987677  -0.987677  -0.987677  -0.987677
+ 40.1551    40.1551    41.1428    -0.987677  -0.987677  -0.987677  -0.987677
+ -0.987677  -0.987677  -0.987677  41.1428    40.1551    -0.987677  -0.987677
+ -0.987677  -0.987677  -0.987677  40.1551    41.1428    -0.987677  -0.987677
+ -0.987677  -0.987677  -0.987677  -0.987677  -0.987677  41.1428    40.1551
+ -0.987677  -0.987677  -0.987677  -0.987677  -0.987677  40.1551    41.1428</code></pre><p>Rows 1–3 of that block belong to <code>r1 == &quot;A&quot;</code>, rows 4–5 to <code>&quot;B&quot;</code>, rows 6–7 to <code>&quot;C&quot;</code>: the <code>CS</code> covariance is present everywhere, the <code>ACOV</code> increment only within each <code>r1</code> group.</p><p>The same holds for <code>BAND</code>: <code>CSH(r1|subject)</code> + <code>BAND(1)(1|subject&amp;r1)</code> keeps the 24 blocks of size 7 (because <code>subject &amp; r1</code> is nested in <code>subject</code>, and the union is <code>subject</code>) while banding only inside each <code>r1</code> group - 932.220 against 963.058 for the same band applied to the whole block.</p><h3 id="Nested-/-multi-level-structures"><a class="docs-heading-anchor" href="#Nested-/-multi-level-structures">Nested / multi-level structures</a><a id="Nested-/-multi-level-structures-1"></a><a class="docs-heading-anchor-permalink" href="#Nested-/-multi-level-structures" title="Permalink"></a></h3><p>This is where a modifier has no built-in equivalent. The <code>devday</code> data has four devices measured on two days for each subject. The structure is built in two layers: the first describes the unstructured device-device covariance within a day, the second adds the day-day correlation within each device.</p><pre><code class="language-julia hljs">lmm4 = Metida.LMM(@formula(resp ~ 0 + device), devday;
+    repeated = [Metida.VarEffect(Metida.@covstr(device|subj&amp;day), Metida.UN),
+                Metida.VarEffect(Metida.@covstr(1|subj&amp;device), Metida.ACOV(Metida.AR))])
+Metida.fit!(lmm4)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: resp ~ 0 + device
+Random 1: 
+   No
+Repeated: 
+    Model: device|:(subj &amp; day)
+    Type: UN (10)
+    Model: 1|:(subj &amp; device)
+    Type: ACOV(AR) (1)
+Blocks: 25, Maximum block size: 8
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 903.058    BIC: 961.117
+
+    Fixed-effects parameters:
+───────────────────────────────────────────────
+              Coef.  Std. Error     z  Pr(&gt;|z|)
+───────────────────────────────────────────────
+device: A  6.66689     0.856988  7.78    &lt;1e-14
+device: B  2.04241     0.322     6.34    &lt;1e-09
+device: C  1.26148     0.48472   2.60    0.0093
+device: D  0.940181    0.634722  1.48    0.1385
+───────────────────────────────────────────────
+    Variance components:
+    θ vector: [4.81355, 1.80862, 2.72258, 3.56512, 0.0857122, 0.137169, 0.347301, 0.296275, -0.0354115, 0.0300272, 0.584853]
+  Residual 1   σ² device: A               var   23.1703
+  Residual 1   σ² device: B               var   3.27111
+  Residual 1   σ² device: C               var   7.41244
+  Residual 1   σ² device: D               var   12.7101
+  Residual 1   ρ: device: A × device: B   rho   0.0857122
+  Residual 1   ρ: device: A × device: C   rho   0.137169
+  Residual 1   ρ: device: A × device: D   rho   0.347301
+  Residual 1   ρ: device: B × device: C   rho   0.296275
+  Residual 1   ρ: device: B × device: D   rho   -0.0354115
+  Residual 1   ρ: device: C × device: D   rho   0.0300272
+  Residual 2   ρ                          rho   0.584853
+</code></pre><pre><code class="language-julia hljs">Metida.rmatrix(lmm4, 1)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">8×8 LinearAlgebra.Symmetric{Float64, Matrix{Float64}}:
+ 23.1702    13.5512     0.746199  …  0.0        5.95999    0.0
+ 13.5512    23.1702     0.0          1.79763    0.0        5.95999
+  0.746199   0.0        3.2711       0.0       -0.228331   0.0
+  0.0        0.746199   1.91311      1.45889    0.0       -0.228331
+  1.79763    0.0        1.45889      4.3352     0.291454   0.0
+  0.0        1.79763    0.0       …  7.41246    0.0        0.291454
+  5.95999    0.0       -0.228331     0.0       12.7101     7.43353
+  0.0        5.95999    0.0          0.291454   7.43353   12.7101</code></pre><p>One parameter buys a drop from 986.813 (<code>UN</code> alone, 10 parameters) to 903.058 (11 parameters).</p><div class="admonition is-info" id="The-result-is-additive,-not-separable-a14689cb106d9f2e"><header class="admonition-header">The result is additive, not separable<a class="admonition-anchor" href="#The-result-is-additive,-not-separable-a14689cb106d9f2e" title="Permalink"></a></header><div class="admonition-body"><p>The composition above is <strong>not</strong> a Kronecker product <span>$UN \otimes AR$</span>. Each layer fills only the cells its own blocking factor selects, so cells that differ in <em>both</em> device and day receive no contribution and stay exactly zero:</p><table><tr><th style="text-align: right">cell</th><th style="text-align: right">value</th><th style="text-align: right">source</th></tr><tr><td style="text-align: right">same device, different day (<code>A d1</code>, <code>A d2</code>)</td><td style="text-align: right">13.551</td><td style="text-align: right"><code>ACOV(AR)</code></td></tr><tr><td style="text-align: right">same day, different device (<code>A d1</code>, <code>B d1</code>)</td><td style="text-align: right">0.746</td><td style="text-align: right"><code>UN</code></td></tr><tr><td style="text-align: right">different device <strong>and</strong> day (<code>A d1</code>, <code>B d2</code>)</td><td style="text-align: right">0</td><td style="text-align: right">neither</td></tr></table><p>A separable structure would put <span>$\sigma_{ij}\varrho$</span> in the third row. Twelve of the 28 off-diagonal cell pairs of the 8×8 block are structural zeros. This is a legitimate and parsimonious model - one correlation parameter against the <span>$\binom{8}{2}$</span> of a full <code>UN</code> - but it must be reported as what it is.</p></div></div><h3 id="Application-patterns"><a class="docs-heading-anchor" href="#Application-patterns">Application patterns</a><a id="Application-patterns-1"></a><a class="docs-heading-anchor-permalink" href="#Application-patterns" title="Permalink"></a></h3><p><strong>1. Variance by one factor, correlation by another.</strong> Variances differ by analyte, assay or treatment while the correlation follows a different grouping (period, visit, batch). Keep the first effect non-diagonal so the parent block survives:</p><pre><code class="language-julia hljs">repeated = [VarEffect(@covstr(r1|subject),   CS),        # variance + base correlation
+            VarEffect(@covstr(1|subject&amp;r2), ACOV(CS))]  # extra correlation within r2</code></pre><p><strong>2. Technical replicates nested in a sample.</strong> Replicates of the same sample are more alike than different samples: <code>DIAG</code>/<code>UN</code> across samples, <code>ACOV(CS)</code> within the replicate group - one parameter for the intra-replicate correlation.</p><p><strong>3. Longitudinal measurement of several endpoints.</strong> <code>UN</code> across endpoints within a visit plus <code>ACOV(SPPOW)</code> across visits within an endpoint - the <code>devday</code> pattern, with <code>SPPOW</code> rather than <code>AR</code> whenever the visits are unevenly spaced.</p><p><strong>4. Tapering a rich structure.</strong> <code>UN</code> or <code>CSH</code> with <code>BAND(k)</code> keeps the heterogeneous variances and the near-diagonal covariances and discards the far-lag ones, at no cost in parameters. Useful when the block is large relative to the number of subjects and a full <code>UN</code> will not converge.</p><p><strong>5. Replicate bioequivalence designs.</strong> Heterogeneous within-subject variances by formulation (<code>DIAG(formulation|subject)</code>) with a period-driven correlation added on top. Compare against <code>CSH</code>/<code>ARH</code>/<code>UN</code> by AIC before adopting it: on balanced data the built-ins are usually enough, and a modifier earns its place only when the variance and correlation groupings genuinely differ.</p><p><strong>6. Reproducing a structure from other software.</strong> Because the two halves are written separately, a composition can express some SAS <code>PROC MIXED</code> structures that have no single Metida name. Always confirm the resulting <code>rmatrix(lmm, i)</code> cell by cell against the reference implementation - the additive behaviour above means an apparently equivalent specification can differ in its structural zeros.</p><h3 id="Pitfalls"><a class="docs-heading-anchor" href="#Pitfalls">Pitfalls</a><a id="Pitfalls-1"></a><a class="docs-heading-anchor-permalink" href="#Pitfalls" title="Permalink"></a></h3><p><strong>Boundary <span>$\hat\varrho$</span>.</strong> A modifier applied inside small sub-blocks easily drives the correlation to the edge of the parameter space. The link functions map <span>$\mathbb{R}$</span> onto the <em>open</em> interval, so <span>$|\hat\varrho| = 1$</span> is never reached exactly, but an estimate that close to it means the likelihood is still rising at the boundary: <span>$V$</span> is numerically singular in that direction, the Hessian is ill conditioned there, and Satterthwaite degrees of freedom for any contrast loading on that parameter are not trustworthy. <code>fit!</code> logs a warning when <span>$1 - |\hat\varrho| &lt;$</span> <code>rhotol</code> (<span>$10^{-8}$</span> by default):</p><pre><code class="nohighlight hljs">Correlation parameter 3 (ρ) is on the boundary: ρ = 0.9999999999989,
+1 - |ρ| &lt; 1.0e-8. Variance-covariance matrix is nearly singular in this
+direction; DF and SE can be unreliable.</code></pre><p>The fourth row of the blocking table above is exactly such a model: it fits to 799.613 with <span>$\hat\theta = [6.414, -0.024, 1.000]$</span> and one warning in the log. Check <code>getlog(lmm)</code> and <code>theta(lmm)</code>, and when <span>$\hat\varrho$</span> sits on the boundary, simplify in that direction (<code>UN → CSH</code>, <code>CSH → CS</code>, <code>ARH → AR</code>), merge factor levels, or re-cut the blocks. Set <code>rhotol = 0.0</code> to switch the check off.</p><p><strong>Positive definiteness</strong> is not guaranteed by construction, for <code>ACOV</code> because the increment can overwhelm the diagonal and for <code>BAND</code> because zeroing covariances can break the ordering of eigenvalues. Non-positive-definite blocks are caught by the Cholesky factorisation and reported through <code>getlog(lmm)</code>; <code>lmm.result.ipd</code> carries the verdict.</p><p><strong>Optimiser sensitivity.</strong> Masked and augmented structures can have flatter likelihoods than the built-ins. The default Newton method is recommended; on <code>CSH</code> + <code>BAND(3)</code>, for instance, <code>optmethod = LBFGS_OM</code> returns 6510.457 against Newton&#39;s 934.894. Always look at <code>-2logREML</code> before interpreting a fit.</p><h3 id="Limitations"><a class="docs-heading-anchor" href="#Limitations">Limitations</a><a id="Limitations-1"></a><a class="docs-heading-anchor-permalink" href="#Limitations" title="Permalink"></a></h3><table><tr><th style="text-align: right"></th><th style="text-align: right"></th></tr><tr><td style="text-align: right">Supported <code>ACOV</code> inner types</td><td style="text-align: right"><code>AR</code>, <code>CS</code>, <code>SPPOW</code>. The others are rejected at construction with <code>Unknown covariance type!</code></td></tr><tr><td style="text-align: right">Position in <code>repeated</code></td><td style="text-align: right">a modifier must not be first - there is nothing to modify yet; this is an error, not a warning</td></tr><tr><td style="text-align: right"><code>ACOV(SPPOW)</code> coordinate</td><td style="text-align: right">must be numeric; a categorical column degenerates the structure into <code>ACOV(CS)</code></td></tr><tr><td style="text-align: right"><code>BAND(k)</code></td><td style="text-align: right"><code>k &gt;= 0</code>; <code>k</code> at least the block size is a no-op; different <code>k</code> are not nested models</td></tr><tr><td style="text-align: right"><code>action</code></td><td style="text-align: right">only has an effect on a cell that is already nonzero, i.e. only on a non-diagonal base</td></tr><tr><td style="text-align: right">Boundary estimates</td><td style="text-align: right"><span>$\hat\varrho$</span> can land on <span>$\pm 1$</span>; a warning is logged, see <code>rhotol</code></td></tr><tr><td style="text-align: right">Positive definiteness</td><td style="text-align: right">not guaranteed; check <code>lmm.result.ipd</code> and <code>getlog(lmm)</code></td></tr></table></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../instanduse/">« First step</a><a class="docs-footer-nextpage" href="../custom/">Custom structures »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 26 December 2026 11:42">Saturday 26 December 2026</span>. Using Julia version 1.10.14.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

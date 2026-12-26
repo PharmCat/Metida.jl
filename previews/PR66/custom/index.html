@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Custom structures · Metida.jl</title><meta name="title" content="Custom structures · Metida.jl"/><meta property="og:title" content="Custom structures · Metida.jl"/><meta property="twitter:title" content="Custom structures · Metida.jl"/><meta name="description" content="Documentation for Metida.jl."/><meta property="og:description" content="Documentation for Metida.jl."/><meta property="twitter:description" content="Documentation for Metida.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Metida.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><span class="tocitem">User guide</span><ul><li><a class="tocitem" href="../instanduse/">First step</a></li><li><a class="tocitem" href="../examples/">Examples</a></li><li class="is-active"><a class="tocitem" href>Custom structures</a></li><li><a class="tocitem" href="../bioequivalence/">Bioequivalence</a></li><li><a class="tocitem" href="../nlopt/">NLopt</a></li><li><a class="tocitem" href="../cuda/">CUDA</a></li><li><a class="tocitem" href="../faq/">F.A.Q.</a></li></ul></li><li><a class="tocitem" href="../details/">REML Details</a></li><li><a class="tocitem" href="../degrees_of_freedom/">DF Details</a></li><li><a class="tocitem" href="../boot/">Bootstrap</a></li><li><a class="tocitem" href="../mi/">Multiple imputation</a></li><li><a class="tocitem" href="../bench/">Benchmark</a></li><li><a class="tocitem" href="../validation/">Validation</a></li><li><a class="tocitem" href="../traceability/">Traceability</a></li><li><a class="tocitem" href="../api/">API</a></li><li><a class="tocitem" href="../ref/">Citation &amp; Reference</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">User guide</a></li><li class="is-active"><a href>Custom structures</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Custom structures</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/PharmCat/Metida.jl" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h3 id="Custom-structures"><a class="docs-heading-anchor" href="#Custom-structures">Custom structures</a><a id="Custom-structures-1"></a><a class="docs-heading-anchor-permalink" href="#Custom-structures" title="Permalink"></a></h3><p>To make your own covariance structure first you should make struct that &lt;: AbstractCovarianceType:</p><p>Example:</p><pre><code class="nohighlight hljs">struct YourCovarianceStruct &lt;: AbstractCovarianceType end</code></pre><p>You also can specify additional field if you need to use them inside <code>gmat!</code>/<code>rmat!</code> functions.</p><p>Then you can make function for construction random effect matrix (<code>gmat!</code>) and repeated effect (<code>rmat!</code>). Only upper triangular can be updated.</p><p>Function <code>gmat!</code> have 3 arguments: <code>mx</code> - zero matrix, <code>θ</code> - theta vector for this effect, and your custom structure object.</p><p>Next this function used to make &quot;random&quot; part of variance-covariance matrix: V&#39; = Z * G * Z&#39;</p><pre><code class="nohighlight hljs">function Metida.gmat!(mx, θ, ::YourCovarianceStruct)
+    @inbounds @simd for i = 1:size(mx, 1)
+        mx[i, i] = θ[i] ^ 2
+    end
+    nothing
+end</code></pre><p>Function <code>rmat!</code> have 5 arguments and add repeated effect to V&#39;: V = V&#39; + R (so V = Z * G * Z&#39; + R), <code>mx</code> - V&#39; matrix, <code>θ</code> - theta vector for this effect, <code>rz</code> - subject effect matrix, <code>ct</code> - your covariance type object, <code>sb</code> = block number. For example, <code>rmat!</code> for Heterogeneous Toeplitz Parameterized structure is specified bellow (<code>TOEPHP_  &lt;: AbstractCovarianceType</code>).</p><pre><code class="nohighlight hljs">function Metida.rmat!(mx, θ, rz, ct::TOEPHP_, ::Int)
+    l     = size(rz, 2)
+    vec   = rz * (θ[1:l])
+    s   = size(mx, 1)
+    if s &gt; 1 &amp;&amp; ct.p &gt; 1
+        for m = 1:s - 1
+            for n = m + 1:(m + ct.p - 1 &gt; s ? s : m + ct.p - 1)
+                @inbounds  mx[m, n] += vec[m] * vec[n] * θ[n - m + l]
+            end
+        end
+    end
+    @inbounds @simd for m = 1:s
+        mx[m, m] += vec[m] * vec[m]
+    end
+    nothing
+end</code></pre><p>One more function you shoud make is <code>covstrparam</code>, this function need to know how many parameters included in theta vector for optimization. Function returns number of variance parameters and rho parameters for this structure. Where <code>t</code> - number of columns in individual <code>Z</code> matrix for random effect or number of columns in repeated effect matrix (<code>rZ</code>).</p><p>Example for Heterogeneous Autoregressive and Heterogeneous Compound Symmetry structures:</p><pre><code class="nohighlight hljs">function Metida.covstrparam(ct::Union{ARH_, CSH_}, t::Int)::Tuple{Int, Int}
+    return (t, 1)
+end</code></pre><p>For better printing you can add:</p><pre><code class="nohighlight hljs">function Metida.rcoefnames(s, t, ct::YourCovarianceStruct)
+    return [&quot;σ² &quot;, &quot;γ &quot;, &quot;ρ &quot;]
+end</code></pre><p>Where, <code>s</code> - effect schema, <code>t</code> - number of parameters, this function returns names for your covariance structure for printing in LMM output.</p><p>Add this method for better printing:</p><pre><code class="nohighlight hljs">function Base.show(io::IO, ct::YourCovarianceStruct)
+    print(io, &quot;YourCovarianceStruct&quot;)
+end</code></pre><p>Then just make model and fit it:</p><pre><code class="nohighlight hljs">lmm = Metida.LMM(@formula(response ~ 1 + factor*time), ftdf2;
+  random = Metida.VarEffect(Metida.@covstr(factor|subject&amp;factor), YourCovarianceStruct()),
+  repeated = Metida.VarEffect(Metida.@covstr(1|subject&amp;factor), YourCovarianceStruct()),
+  )
+  Metida.fit!(lmm)</code></pre><p>Example:</p><pre><code class="language-julia hljs">using Metida, DataFrames, CSV, CategoricalArrays
+
+spatdf       = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;, &quot;spatialdata.csv&quot;); types = [Int, Int, String, Float64, Float64, Float64, Float64, Float64]) |&gt; DataFrame
+ftdf = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;,  &quot;1fptime.csv&quot;); types = [String, String, Float64, Float64]) |&gt; DataFrame
+df0 = CSV.File(joinpath(dirname(pathof(Metida)), &quot;..&quot;, &quot;test&quot;, &quot;csv&quot;,  &quot;df0.csv&quot;); types = [String, String, String, String,Float64, Float64, Float64]) |&gt; DataFrame
+
+struct CustomCovarianceStructure &lt;: Metida.AbstractCovarianceType end
+function Metida.covstrparam(ct::CustomCovarianceStructure, t::Int)::Tuple{Int, Int}
+    return (t, 1)
+end
+function Metida.gmat!(mx, θ, ct::CustomCovarianceStructure)
+    s = size(mx, 1)
+    @inbounds @simd for m = 1:s
+        mx[m, m] = θ[m]
+    end
+    if s &gt; 1
+        for m = 1:s - 1
+            @inbounds @simd for n = m + 1:s
+                mx[m, n] = mx[m, m] * mx[n, n] * θ[end]
+            end
+        end
+    end
+    @inbounds @simd for m = 1:s
+        mx[m, m] = mx[m, m] * mx[m, m]
+    end
+    nothing
+end
+
+lmm = Metida.LMM(@formula(response ~1 + factor*time), ftdf;
+random = Metida.VarEffect(Metida.@covstr(1 + time|subject&amp;factor), CustomCovarianceStructure()),
+)
+Metida.fit!(lmm)
+
+# for R matrix
+
+function Metida.rmat!(mx, θ, rz, ::CustomCovarianceStructure, ::Int)
+    vec = Metida.tmul_unsafe(rz, θ)
+    rn    = size(mx, 1)
+    if rn &gt; 1
+        for m = 1:rn - 1
+            @inbounds @simd for n = m + 1:rn
+                mx[m, n] += vec[m] * vec[n] * θ[end]
+            end
+        end
+    end
+        @inbounds  for m ∈ axes(mx, 1)
+        mx[m, m] += vec[m] * vec[m]
+    end
+    nothing
+end
+
+lmm = Metida.LMM(@formula(var~sequence+period+formulation), df0;
+repeated = Metida.VarEffect(Metida.@covstr(period|subject), CustomCovarianceStructure()),
+)
+Metida.fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: var ~ sequence + period + formulation
+Random 1: 
+   No
+Repeated: 
+    Model: period|subject
+    Type: CustomCovarianceStructure (5)
+Blocks: 5, Maximum block size: 4
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 8.7401    BIC: 21.9354
+
+    Fixed-effects parameters:
+───────────────────────────────────────────────────────
+                     Coef.  Std. Error      z  Pr(&gt;|z|)
+───────────────────────────────────────────────────────
+(Intercept)      1.31285     0.28779     4.56    &lt;1e-05
+sequence: 2      0.283193    0.328706    0.86    0.3889
+period: 2        0.152412    0.0881943   1.73    0.0840
+period: 3        0.08        0.136257    0.59    0.5571
+period: 4        0.152412    0.0986418   1.55    0.1223
+formulation: 2  -0.0379392   0.0717112  -0.53    0.5968
+───────────────────────────────────────────────────────
+    Variance components:
+    θ vector: [0.43779, 0.426869, 0.630382, 0.49783, 0.899017]
+  Residual   Val    var   0.19166
+  Residual   Val    var   0.182217
+  Residual   Val    var   0.397381
+  Residual   Val    var   0.247835
+  Residual   Val    rho   0.899017
+</code></pre><h3 id="Custom-distance-estimation-for-spatial-structures"><a class="docs-heading-anchor" href="#Custom-distance-estimation-for-spatial-structures">Custom distance estimation for spatial structures</a><a id="Custom-distance-estimation-for-spatial-structures-1"></a><a class="docs-heading-anchor-permalink" href="#Custom-distance-estimation-for-spatial-structures" title="Permalink"></a></h3><p>If you want to use coordinates or some other structures for distance estimation you can define method <a href="../api/#Metida.edistance"><code>Metida.edistance</code></a> to calculate distance:</p><pre><code class="language-julia hljs">function Metida.edistance(mx::AbstractMatrix{&lt;:CartesianIndex}, i::Int, j::Int)
+    return sqrt((mx[i, 1][1] - mx[j, 1][1])^2 + (mx[i, 1][2] - mx[j, 1][2])^2)
+end</code></pre><p>For example this method returns distance between two vectors represented as <code>CartesianIndex</code>.</p><p>Make vector of <code>CartesianIndex</code>:</p><pre><code class="language-julia hljs">spatdf.ci = map(x -&gt; CartesianIndex(x[:x], x[:y]), eachrow(spatdf))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">200-element Vector{CartesianIndex{2}}:
+ CartesianIndex(8, 94)
+ CartesianIndex(9, 40)
+ CartesianIndex(40, 62)
+ CartesianIndex(49, 24)
+ CartesianIndex(20, 89)
+ CartesianIndex(57, 14)
+ CartesianIndex(44, 68)
+ CartesianIndex(64, 90)
+ CartesianIndex(30, 81)
+ CartesianIndex(79, 32)
+ ⋮
+ CartesianIndex(100, 45)
+ CartesianIndex(55, 59)
+ CartesianIndex(11, 22)
+ CartesianIndex(37, 25)
+ CartesianIndex(57, 8)
+ CartesianIndex(81, 99)
+ CartesianIndex(68, 83)
+ CartesianIndex(89, 17)
+ CartesianIndex(62, 79)</code></pre><p>Then use new column as &quot;raw&quot; variable with  <a href="../api/#Metida.RawCoding"><code>Metida.RawCoding</code></a> contrast and fit the model:</p><pre><code class="language-julia hljs">lmm = Metida.LMM(@formula(r2 ~ f), spatdf;
+    repeated = Metida.VarEffect(Metida.@covstr(ci|1), Metida.SPEXP; coding = Dict(:ci =&gt; Metida.RawCoding())),
+    )
+Metida.fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: r2 ~ f
+Random 1: 
+   No
+Repeated: 
+    Model: ci|1
+    Type: SPEXP (2)
+Blocks: 1, Maximum block size: 200
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 1985.34    BIC: 1995.92
+
+    Fixed-effects parameters:
+────────────────────────────────────────────────
+               Coef.  Std. Error     z  Pr(&gt;|z|)
+────────────────────────────────────────────────
+(Intercept)  6.26619     8.841    0.71    0.4785
+f: 1         3.85137     4.12172  0.93    0.3501
+────────────────────────────────────────────────
+    Variance components:
+    θ vector: [46.8999, 8.28173]
+  Residual   σ²    var     2199.6
+  Residual   θ     theta   8.28173
+</code></pre><h3 id="Example:-Circular-autoregressive-structure"><a class="docs-heading-anchor" href="#Example:-Circular-autoregressive-structure">Example: Circular autoregressive structure</a><a id="Example:-Circular-autoregressive-structure-1"></a><a class="docs-heading-anchor-permalink" href="#Example:-Circular-autoregressive-structure" title="Permalink"></a></h3><p>Some factors are cyclic: day of week, hour of day, month, angular sector. The last level of such a factor is the neighbour of the first one, so the covariance between levels 1 and 2 should be equal to the covariance between levels 1 and <span>$s$</span> (<span>$s$</span> - number of levels). <code>AR</code> gives <span>$\rho^{s-1}$</span> for the last pair instead.</p><p>The stationary correlation of the closed AR(1) process <span>$e_t = \rho e_{t-1} + u_t$</span>, <span>$e_0 \equiv e_s$</span>, is:</p><p class="math-container">\[r_k = \frac{\rho^k + \rho^{s-k}}{1 + \rho^s}, \qquad k = |i - j|\]</p><p><span>$r_k = r_{s-k}$</span>, so levels 1 and <span>$s$</span> are neighbours. The matrix is positive definite for any <span>$s$</span> and <span>$|\rho| &lt; 1$</span>. <span>$\rho$</span> is the parameter of the process, not the correlation of neighbouring levels: <span>$r_1 = (\rho + \rho^{s-1}) / (1 + \rho^s)$</span>.</p><p>The structure has two parameters, <span>$\sigma$</span> and <span>$\rho$</span>, as <code>AR</code>. <code>gmat!</code> fills the upper triangle, one superdiagonal at a time:</p><pre><code class="language-julia hljs">struct CircularAR &lt;: Metida.AbstractCovarianceType end
+
+function Metida.covstrparam(ct::CircularAR, t::Int)::Tuple{Int, Int}
+    return (1, 1)
+end
+
+function Metida.gmat!(mx, θ, ::CircularAR)
+    de = θ[1] ^ 2
+    s  = size(mx, 1)
+    @inbounds @simd for i = 1:s
+        mx[i, i] = de
+    end
+    if s &gt; 1
+        ρ   = θ[2]
+        den = de / (1 + ρ ^ s)
+        for k = 1:s - 1                     # k-th superdiagonal: |i - j| = k
+            v = den * (ρ ^ k + ρ ^ (s - k))
+            @inbounds @simd for m = 1:s - k
+                mx[m, m + k] = v
+            end
+        end
+    end
+    return mx
+end
+
+function Metida.rcoefnames(s, t, ct::CircularAR)
+    return [&quot;σ² &quot;, &quot;ρ &quot;]
+end
+
+function Base.show(io::IO, ct::CircularAR)
+    print(io, &quot;CircularAR&quot;)
+end</code></pre><p>Simulated data: each subject has its own profile over a 7-day cycle (random effect with circular correlation, <span>$\rho = 0.6$</span>), observed during 3 cycles:</p><pre><code class="language-julia hljs">using Random, LinearAlgebra
+
+rng = MersenneTwister(1)
+s, ns, nc = 7, 60, 3                         # levels (days), subjects, cycles per subject
+ρ   = 0.6
+R   = [(ρ^abs(i - j) + ρ^(s - abs(i - j))) / (1 + ρ^s) for i in 1:s, j in 1:s]
+L   = cholesky(Symmetric(R)).L
+cdf = DataFrame(subject = String[], day = Int[], response = Float64[])
+for i in 1:ns
+    b = L * randn(rng, s)                    # subject profile over the cycle
+    for c in 1:nc, d in 1:s
+        push!(cdf, (&quot;S$i&quot;, d, 10 + sin(2π * (d - 1) / s) + b[d] + 0.5 * randn(rng)))
+    end
+end
+cdf.day = categorical(cdf.day)               # levels 1, 2, ..., 7 in cycle order</code></pre><p>Fit the model with circular random effect:</p><pre><code class="language-julia hljs">lmm = Metida.LMM(@formula(response ~ day), cdf;
+    random = Metida.VarEffect(Metida.@covstr(day|subject), CircularAR()),
+    )
+Metida.fit!(lmm)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: response ~ day
+Random 1: 
+    Model: day|subject
+    Type: CircularAR (2), Subjects: 60
+Repeated: 
+    Residual only
+Blocks: 60, Maximum block size: 21
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 2777.34    BIC: 2798.74
+
+    Fixed-effects parameters:
+───────────────────────────────────────────────────
+                 Coef.  Std. Error      z  Pr(&gt;|z|)
+───────────────────────────────────────────────────
+(Intercept)   9.98692     0.135619  73.64    &lt;1e-99
+day: 2        0.953789    0.122118   7.81    &lt;1e-14
+day: 3        1.08358     0.146962   7.37    &lt;1e-12
+day: 4        0.58999     0.15677    3.76    0.0002
+day: 5       -0.490829    0.15677   -3.13    0.0017
+day: 6       -0.97504     0.146962  -6.63    &lt;1e-10
+day: 7       -0.852263    0.122118  -6.98    &lt;1e-11
+───────────────────────────────────────────────────
+    Variance components:
+    θ vector: [1.00838, 0.613188, 0.510085]
+  Random 1   σ²    var   1.01683
+  Random 1   ρ     rho   0.613188
+  Residual   σ²    var   0.260187
+</code></pre><p>Estimated G matrix: the first row is symmetric, <span>$G_{1,2} = G_{1,7}$</span>:</p><pre><code class="language-julia hljs">round.(Metida.gmatrix(lmm, 1), digits = 3)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">7×7 Matrix{Float64}:
+ 1.017  0.656  0.456  0.366  0.366  0.456  0.656
+ 0.656  1.017  0.656  0.456  0.366  0.366  0.456
+ 0.456  0.656  1.017  0.656  0.456  0.366  0.366
+ 0.366  0.456  0.656  1.017  0.656  0.456  0.366
+ 0.366  0.366  0.456  0.656  1.017  0.656  0.456
+ 0.456  0.366  0.366  0.456  0.656  1.017  0.656
+ 0.656  0.456  0.366  0.366  0.456  0.656  1.017</code></pre><p><code>AR</code> has the same number of parameters, so AIC compares the two structures directly:</p><pre><code class="language-julia hljs">lmm_ar = Metida.LMM(@formula(response ~ day), cdf;
+    random = Metida.VarEffect(Metida.@covstr(day|subject), Metida.AR),
+    )
+Metida.fit!(lmm_ar)
+Metida.aic(lmm), Metida.aic(lmm_ar)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(2783.3429231293644, 2801.0709672413677)</code></pre><p>Notes:</p><ul><li>Choose between <code>AR</code> and <code>CircularAR</code> by the data, not by default. If the data have no wrap-around, <code>CircularAR</code> underestimates the variance of contrasts between the first and the last levels; if they have, <code>AR</code> overestimates it. A free <code>TOEP</code> fit gives the same hint: its last bands grow back.</li><li>Columns of the random effect matrix follow the order of factor levels, so the levels must be in cycle order. String labels <code>&quot;1&quot;</code>, ..., <code>&quot;12&quot;</code> are sorted as <code>&quot;1&quot;</code>, <code>&quot;10&quot;</code>, <code>&quot;11&quot;</code>, <code>&quot;12&quot;</code>, <code>&quot;2&quot;</code>, ... and break the cycle; use a categorical variable with explicit levels: <code>categorical(x; levels = ...)</code>.</li><li>Heterogeneous version is made in the same way as <code>ARH</code> from <code>AR</code>: keep <span>$\sigma_i$</span> on the diagonal, multiply <span>$r_k$</span> by <span>$\sigma_i \sigma_j$</span> and return <code>(t, 1)</code> from <code>covstrparam</code>.</li><li>Only <code>gmat!</code> is defined: the structure is meant for a random effect of the cycle phase. Serial correlation of residuals in time is not circular (the last day of a week is followed by the first day of the next week), use a repeated structure on the whole time axis there. For simultaneous measurements arranged on a circle (angular sectors) no custom code is needed: put the levels on a circle and use a spatial structure, the Euclidean (chord) distance depends only on the circular lag:</li></ul><pre><code class="nohighlight hljs">df.cx = cos.(2π .* df.sector ./ s)
+df.cy = sin.(2π .* df.sector ./ s)
+repeated = Metida.VarEffect(Metida.@covstr(cx + cy|subject), Metida.SPEXP)</code></pre><h3 id="Example:-Non-Euclidean-distance:-shortest-path-around-an-obstacle"><a class="docs-heading-anchor" href="#Example:-Non-Euclidean-distance:-shortest-path-around-an-obstacle">Example: Non-Euclidean distance: shortest path around an obstacle</a><a id="Example:-Non-Euclidean-distance:-shortest-path-around-an-obstacle-1"></a><a class="docs-heading-anchor-permalink" href="#Example:-Non-Euclidean-distance:-shortest-path-around-an-obstacle" title="Permalink"></a></h3><p><code>edistance</code> is dispatched on the element type of the repeated-effect matrix, so the distance does not have to be Euclidean and several geometries can live in the same session. Here the distance between two points is the length of the shortest path that does not cross a barrier, which is what you want when the process spreads along a road network, a river system, or around a coastline rather than through straight line of sight (Davis &amp; Curriero, 2019).</p><p>Use a point type of your own, so that the Euclidean method defined above stays in place:</p><pre><code class="language-julia hljs">using LinearAlgebra
+
+struct MazePoint
+    id::Int
+    x::Float64
+    y::Float64
+end
+
+const WALL = ((50.0, 0.0), (50.0, 70.0))      # barrier: a wall with a gap above y = 70</code></pre><p>Two points see each other when the segment between them does not cross the wall. Those segments form a visibility graph; the shortest path through it is the distance. With 200 points one Floyd-Warshall pass fills the whole matrix:</p><pre><code class="language-julia hljs">_turn(o, a, b) = (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1])
+_crosses(p1, p2, q1, q2) =
+    ((_turn(q1, q2, p1) &gt; 0) != (_turn(q1, q2, p2) &gt; 0)) &amp;&amp;
+    ((_turn(p1, p2, q1) &gt; 0) != (_turn(p1, p2, q2) &gt; 0))
+
+function pathdistance(pts)
+    n = length(pts)
+    D = fill(Inf, n, n)
+    for i in 1:n
+        D[i, i] = 0.0
+        for j in i+1:n
+            a = (pts[i].x, pts[i].y); b = (pts[j].x, pts[j].y)
+            if !_crosses(a, b, WALL[1], WALL[2])
+                D[i, j] = D[j, i] = hypot(a[1] - b[1], a[2] - b[2])
+            end
+        end
+    end
+    for k in 1:n, i in 1:n
+        D[i, k] == Inf &amp;&amp; continue
+        for j in 1:n
+            s = D[i, k] + D[k, j]
+            s &lt; D[i, j] &amp;&amp; (D[i, j] = s)
+        end
+    end
+    return D
+end</code></pre><p>Precompute the matrix once and let <code>edistance</code> read it:</p><pre><code class="language-julia hljs">spatdf.mp = [MazePoint(i, spatdf.x[i], spatdf.y[i]) for i in 1:size(spatdf, 1)]
+const PATHDIST = pathdistance(spatdf.mp)
+
+Metida.edistance(mx::AbstractMatrix{MazePoint}, i::Int, j::Int) =
+    PATHDIST[mx[i, 1].id, mx[j, 1].id]</code></pre><p>Fit the model with the new geometry:</p><pre><code class="language-julia hljs">lmm_path = Metida.LMM(@formula(r2 ~ f), spatdf;
+    repeated = Metida.VarEffect(Metida.@covstr(mp|1), Metida.SPEXP;
+                                coding = Dict(:mp =&gt; Metida.RawCoding())),
+    )
+Metida.fit!(lmm_path)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Linear Mixed Model: r2 ~ f
+Random 1: 
+   No
+Repeated: 
+    Model: mp|1
+    Type: SPEXP (2)
+Blocks: 1, Maximum block size: 200
+Status: <span class="sgr32">converged</span> (No Errors)
+    -2 logREML: 1990.54    BIC: 2001.12
+
+    Fixed-effects parameters:
+────────────────────────────────────────────────
+               Coef.  Std. Error     z  Pr(&gt;|z|)
+────────────────────────────────────────────────
+(Intercept)  3.78376     8.73418  0.43    0.6649
+f: 1         3.71639     4.12724  0.90    0.3679
+────────────────────────────────────────────────
+    Variance components:
+    θ vector: [47.5789, 8.49683]
+  Residual   σ²    var     2263.75
+  Residual   θ     theta   8.49683
+</code></pre><p>Both models have the same number of parameters, so AIC compares the two geometries directly. Refit the Euclidean one under its own name so the comparison does not depend on what <code>lmm</code> holds at this point in the page:</p><pre><code class="language-julia hljs">lmm_eucl = Metida.LMM(@formula(r2 ~ f), spatdf;
+    repeated = Metida.VarEffect(Metida.@covstr(ci|1), Metida.SPEXP;
+                                coding = Dict(:ci =&gt; Metida.RawCoding())),
+    )
+Metida.fit!(lmm_eucl)
+Metida.aic(lmm_eucl), Metida.aic(lmm_path)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(1989.341739785495, 1994.5431326693174)</code></pre><p>Here the Euclidean geometry wins: these data were simulated without a barrier, so adding one only distorts the covariance. On data where the barrier is real the comparison goes the other way, and that is the decision AIC is answering.</p><p>Check that the covariance matrix came out positive definite. <code>exp(-d/θ)</code> is guaranteed to be positive definite for Euclidean <code>d</code>; for an arbitrary metric it is not, and a shortest-path distance is one of the cases where it can fail:</p><pre><code class="language-julia hljs">isposdef(Metida.rmatrix(lmm_path, 1))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">true</code></pre><p>Notes:</p><ul><li>Keep a distinct element type per geometry. Redefining <code>edistance</code> for a type already in use silently changes every model that uses it.</li><li>The barrier changes about a third of the 19900 pairwise distances here, and up to 27-fold for points that face each other across the wall. Pairs on the same side keep their Euclidean distance, so the two fits are directly comparable.</li><li><code>RawCoding</code> passes the column through untouched, which is what lets a column of non-numeric values reach <code>edistance</code>. Any type works as long as the method you define returns a distance for a pair of its values.</li><li>For a grid or a network with explicit links, replace the visibility graph with the graph you already have and run a shortest-path algorithm on it; only <code>pathdistance</code> changes.</li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../examples/">« Examples</a><a class="docs-footer-nextpage" href="../bioequivalence/">Bioequivalence »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 26 December 2026 11:42">Saturday 26 December 2026</span>. Using Julia version 1.10.14.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
