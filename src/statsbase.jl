@@ -356,12 +356,43 @@ function StatsBase.responsename(lmm::LMM)
     return StatsBase.coefnames(lmm.f)[1]
 end
 
+"""
+    StatsBase.predict(lmm::LMM; type = :conditional)
+
+Return fitted means for the observations used to fit `lmm`, in `response(lmm)` order.
+With `type = :conditional`, return `Xβ + Zû`; with `type = :marginal`, return `Xβ`.
+"""
+function StatsBase.predict(lmm::LMM{T}; type::Symbol = :conditional) where T
+    if !isfitted(lmm) error("Model not fitted") end
+    if type != :conditional && type != :marginal
+        throw(ArgumentError("unknown prediction type, allowed: :conditional, :marginal (got $type)"))
+    end
+    result = Vector{T}(undef, nobs(lmm))
+    for block in 1:nblocks(lmm)
+        inds = lmm.covstr.vcovblock[block]
+        result[inds] .= lmm.dv.xv[block] * lmm.result.beta
+        if type == :conditional && raneffn(lmm) > 0
+            re = raneff(lmm, block)
+            u = reduce(vcat, [reduce(vcat, last.(re[r])) for r in 1:raneffn(lmm)])
+            result[inds] .+= blockzmatrix(lmm, block) * u
+        end
+    end
+    return result
+end
+
+"""
+    StatsBase.residuals(lmm::LMM; type = :conditional)
+
+Return raw residuals `response(lmm) - predict(lmm; type)`. With `type = :conditional`,
+the residual is `y - Xβ - Zû`; with `type = :marginal`, it is `y - Xβ`.
+"""
+function StatsBase.residuals(lmm::LMM; type::Symbol = :conditional)
+    return response(lmm) - predict(lmm; type = type)
+end
 
 # This can be supported
 #=
 StatsBase.weights(model::LMM) = error("weights is not defined for $(typeof(model)).")
-StatsBase.residuals(model::LMM) = error("residuals is not defined for $(typeof(model)).")
-StatsBase.predict(model::LMM) = error("predict is not defined for $(typeof(model)).")
 StatsBase.predict!(model::LMM) = error("predict! is not defined for $(typeof(model)).")
 StatsBase.leverage(model::LMM) = error("leverage is not defined for $(typeof(model)).")
 StatsBase.deviance(model::LMM) = error("deviance is not defined for $(typeof(model)).")

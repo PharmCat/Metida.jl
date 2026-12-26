@@ -530,6 +530,78 @@ function raneff(lmm::LMM)
 end
 
 """
+    raneff_table(lmm::LMM)
+
+Return random-effect BLUPs as a Tables-compatible `MetidaTable` in long format.
+
+Each row represents one component for one subject. The columns are `effect` (random-effect
+number), `component` (coefficient name), `subject` (the original grouping key, including a
+tuple for `&` groupings), and `blup`. A fitted model without random effects returns an empty
+table with the same columns.
+"""
+function raneff_table(lmm::LMM{T}) where T
+    if !isfitted(lmm) error("Model not fitted!") end
+    effect = Int[]
+    component = String[]
+    subject = Any[]
+    blup = T[]
+    if raneffn(lmm) > 0
+        re = raneff(lmm)
+        for r in 1:raneffn(lmm)
+            names = StatsBase.coefnames(lmm.covstr.schema[r])
+            names = names isa AbstractString ? [names] : collect(names)
+            for pair in re[r]
+                for j in 1:lmm.covstr.q[r]
+                    push!(effect, r)
+                    push!(component, names[j])
+                    push!(subject, pair[1])
+                    push!(blup, pair[2][j])
+                end
+            end
+        end
+    end
+    return metida_table(effect, component, subject, blup;
+        names = (:effect, :component, :subject, :blup))
+end
+
+"""
+    g_shrinkage(lmm::LMM)
+    g_shrinkage(lmm::LMM, r::Int)
+
+Return empirical G-side variance shrinkage of the random-effect BLUPs.
+
+For component `j` of random effect `r`, the result is
+`1 - var(uhat[j, :]; corrected = true) / G[j, j]`, where `uhat` contains the BLUPs
+returned by [`raneff`](@ref) and `G = gmatrix(lmm, r)`.
+
+The method with `r` returns a vector with one value per component. The method without
+`r` returns a vector of such vectors, one per random effect. If the model has no random
+effects, both methods return `nothing`.
+
+Values outside `[0, 1]` are possible because the numerator is a finite-sample variance.
+The result is `NaN` with fewer than two subjects and non-finite when `G[j, j]` is zero.
+"""
+function g_shrinkage(lmm::LMM)
+    if raneffn(lmm) == 0 return nothing end
+    if !isfitted(lmm) error("Model not fitted!") end
+    re = raneff(lmm)
+    return [_g_shrinkage(re[r], gmatrix(lmm, r)) for r in 1:raneffn(lmm)]
+end
+
+function g_shrinkage(lmm::LMM, r::Int)
+    if raneffn(lmm) == 0 return nothing end
+    if !isfitted(lmm) error("Model not fitted!") end
+    if r < 1 || r > raneffn(lmm) error("Invalid random effect number: $(r)!") end
+    re = raneff(lmm)
+    return _g_shrinkage(re[r], gmatrix(lmm, r))
+end
+
+function _g_shrinkage(re, G)
+    u = reduce(hcat, last.(re))
+    return [1 - StatsBase.var(view(u, j, :)) / G[j, j] for j in axes(u, 1)]
+end
+
+"""
     Number of blocks
 """
 function nblocks(lmm::LMM)
