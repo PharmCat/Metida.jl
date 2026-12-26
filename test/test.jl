@@ -1,6 +1,6 @@
 # Metida
 
-using  Test, CSV, DataFrames, StatsModels, StatsBase, LinearAlgebra, CategoricalArrays, Random, StableRNGs
+using  Test, CSV, DataFrames, StatsModels, StatsBase, LinearAlgebra, CategoricalArrays, Random, StableRNGs, Tables
 
 path    = dirname(@__FILE__)
 include("testdata.jl")
@@ -252,6 +252,57 @@ end # 3
     @refprop "отклик - вектор" (response(lmm) isa Vector)
     @refcheck "api_refmodel.nobs"  length(response(lmm)) "длина вектора отклика"
     @refcheck "api_refmodel.coefn" size(crossmodelmatrix(lmm), 1) "порядок X'X"
+
+    pm = predict(lmm; type = :marginal)
+    pc = predict(lmm)
+    @test length(pm) == nobs(lmm)
+    @test pm ≈ modelmatrix(lmm) * coef(lmm)
+    @test pc ≈ predict(lmm; type = :conditional)
+    @test residuals(lmm) ≈ response(lmm) - pc
+    @test residuals(lmm; type = :marginal) ≈ response(lmm) - pm
+    @test_throws ArgumentError predict(lmm; type = :bogus)
+    @test_throws ArgumentError residuals(lmm; type = :bogus)
+    @test_throws ErrorException predict(refmodel())
+    @test_throws ErrorException residuals(refmodel())
+
+    # Independent subject-level reconstruction with random intercept and slope.
+    lsleep = Metida.LMM(@formula(Reaction ~ 1 + Days), sleepstudy;
+        random = Metida.VarEffect(Metida.@covstr(1 + Days | Subject), Metida.DIAG))
+    Metida.fit!(lsleep; maxthreads = 1)
+    re = Metida.raneff(lsleep)[1]
+    u = Dict(pair[1] => pair[2] for pair in re)
+    β = coef(lsleep)
+    expected = [β[1] + β[2] * row.Days + u[(row.Subject,)][1] +
+        u[(row.Subject,)][2] * row.Days for row in eachrow(sleepstudy)]
+    @test predict(lsleep) ≈ expected atol = 1E-9
+    @test predict(lsleep; type = :marginal) ≈ modelmatrix(lsleep) * β
+    @test residuals(lsleep) ≈ response(lsleep) - expected atol = 1E-9
+
+    # Two crossed random intercepts share one covariance block.
+    pendf = CSV.File(path * "/csv/Penicillin.csv";
+        types = [String, Float64, String, String]) |> DataFrame
+    lpen = Metida.LMM(@formula(diameter ~ 1), pendf;
+        random = [Metida.VarEffect(Metida.@covstr(1 | plate), Metida.SI),
+                  Metida.VarEffect(Metida.@covstr(1 | sample), Metida.SI)])
+    Metida.fit!(lpen; maxthreads = 1)
+    repen = Metida.raneff(lpen)
+    uplate = Dict(pair[1] => only(pair[2]) for pair in repen[1])
+    usample = Dict(pair[1] => only(pair[2]) for pair in repen[2])
+    μ = only(coef(lpen))
+    expected = [μ + uplate[(row.plate,)] + usample[(row.sample,)] for row in eachrow(pendf)]
+    @test predict(lpen) ≈ expected atol = 1E-10
+    @test residuals(lpen) ≈ response(lpen) - expected atol = 1E-10
+
+    # Reduced fixed-effect basis gives the same marginal predictions as full X * coef.
+    rd = (y = [1.0, 5.0, 2.0, 7.0, 3.0, 11.0],
+          x = [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
+          s = ["a", "b", "a", "b", "a", "b"])
+    rd = merge(rd, (x2 = 2 .* rd.x,))
+    lrd = Metida.LMM(@formula(y ~ 1 + x + x2), rd;
+        random = Metida.VarEffect(Metida.@covstr(1 | s), Metida.SI))
+    Metida.fit!(lrd; maxthreads = 1, init = [1.0, 1.0])
+    @test predict(lrd; type = :marginal) ≈ modelmatrix(lrd) * coef(lrd)
+    @test residuals(lrd; type = :marginal) ≈ response(lrd) - modelmatrix(lrd) * coef(lrd)
  
     @refcheck "api_refmodel.dof"  dof(lmm)
     @refcheck "api_refmodel.aic"  aic(lmm)
@@ -344,12 +395,55 @@ end # 4
     for i in 1:Metida.nblocks(lmm)
         @test_nowarn Metida.raneff(lmm, i)
     end
+
+    rt = Metida.raneff_table(lmm)
+    @test Tables.istable(rt)
+    @test collect(Tables.columnnames(rt)) == [:effect, :component, :subject, :blup]
+    row = 0
+    for r in 1:Metida.raneffn(lmm)
+        names = StatsBase.coefnames(lmm.covstr.schema[r])
+        names = names isa AbstractString ? [names] : collect(names)
+        for pair in Metida.raneff(lmm)[r], j in 1:lmm.covstr.q[r]
+            row += 1
+            @test rt[row, :effect] == r
+            @test rt[row, :component] == names[j]
+            @test rt[row, :subject] == pair[1]
+            @test rt[row, :blup] == pair[2][j]
+        end
+    end
+    @test row == length(rt)
+    @test_throws ErrorException Metida.raneff_table(refmodel())
+
+    gsh = Metida.g_shrinkage(lmm)
+    re = Metida.raneff(lmm)
+    @test length(gsh) == Metida.raneffn(lmm)
+    for r in 1:Metida.raneffn(lmm)
+        @test length(gsh[r]) == lmm.covstr.q[r]
+        G = Metida.gmatrix(lmm, r)
+        for j in 1:lmm.covstr.q[r]
+            u = [re[r][s][2][j] for s in eachindex(re[r])]
+            expected = 1 - var(u) / G[j, j]
+            @refrel "g_shrinkage: эффект $r, компонента $j" gsh[r][j] expected 1E-12
+        end
+    end
+    @test Metida.g_shrinkage(lmm, 1) ≈ gsh[1]
+    @test_throws ErrorException Metida.g_shrinkage(lmm, 0)
+    @test_throws ErrorException Metida.g_shrinkage(lmm, Metida.raneffn(lmm) + 1)
+    @test_throws ErrorException Metida.g_shrinkage(refmodel())
+
     # Для модели без случайной части raneff == nothing
     lmmr = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
         repeated = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
     Metida.fit!(lmmr)
     @refcheck "s5_lmmr.raneffn" Metida.raneffn(lmmr)
     @refprop  "без случайной части raneff дает nothing" (Metida.raneff(lmmr, 1) === nothing)
+    @test Metida.g_shrinkage(lmmr) === nothing
+    @test Metida.g_shrinkage(lmmr, 1) === nothing
+    @test length(Metida.raneff_table(lmmr)) == 0
+    @test collect(Tables.columnnames(Metida.raneff_table(lmmr))) ==
+        [:effect, :component, :subject, :blup]
+    @test predict(lmmr) == predict(lmmr; type = :marginal)
+    @test residuals(lmmr) == residuals(lmmr; type = :marginal)
  
 end # 5
 
@@ -1098,6 +1192,21 @@ end
     # @test Metida.dof_satter(lmm)[2] ≈ 20.94587351111687 atol=1E-8
     # Test multiple random effect γ
     @test_nowarn Metida.raneff(lmm, 1)
+    gsh = Metida.g_shrinkage(lmm)
+    re = Metida.raneff(lmm)
+    @test length(gsh) == 2
+    for r in 1:2
+        G = Metida.gmatrix(lmm, r)
+        @test length(gsh[r]) == lmm.covstr.q[r]
+        for j in 1:lmm.covstr.q[r]
+            u = [re[r][s][2][j] for s in eachindex(re[r])]
+            @test gsh[r][j] ≈ 1 - var(u) / G[j, j] atol = 1E-12
+        end
+    end
+    rt = Metida.raneff_table(lmm)
+    flat = [(r, pair[2][j]) for r in 1:2 for pair in re[r] for j in 1:lmm.covstr.q[r]]
+    @test rt[:, :effect] == first.(flat)
+    @test rt[:, :blup] == last.(flat)
 end
 @testset "  Model: SI, SI/CSH                                        " begin
     # no errors
@@ -1183,6 +1292,9 @@ end
     @test Metida.m2logreml(lmm)  ≈ 707.3765873864152 atol=1E-6
     #SPSS 23.093
     @test Metida.dof_satter(lmm, [0, 1]) ≈ 23.093021655996232 atol=1E-5
+    rt = Metida.raneff_table(lmm)
+    @test all(x -> x isa Tuple && length(x) == 2, rt[:, :subject])
+    @test Set(rt[:, :subject]) == Set(pair[1] for pair in Metida.raneff(lmm)[1])
 
     #SPSS 691.360073
     lmm = Metida.LMM(@formula(nrhoresp ~ 1 + factor), ftdf3; contrasts=Dict(:factor => DummyCoding(; base=1.0)),

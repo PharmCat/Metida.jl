@@ -1,3 +1,14 @@
+v0.17.7
+  * added raneff_table and conditional/marginal predict and residuals for fitted observations
+  * added g_shrinkage for empirical component-wise variance shrinkage of random-effect BLUPs
+  * Satterthwaite DDF now return NaN at an estimated correlation boundary after independent simulation rejected the constrained alternative
+  * confidence intervals propagate unavailable SE/DDF as (NaN, NaN) instead of constructing an invalid t distribution
+  * clarified the resolved-diagnostics testset name and documented nonconverged SPSS boundary KR residual DF as an expected mismatch
+  * final REML evaluation errors are now recorded through the caller's io/verbose logging path without changing numerical results
+  * added MetidaBase 0.16 compatibility and direct Tables/CPUSummary dependencies after removal of transitive APIs
+  * delegated compact and borderless table rendering to MetidaBase 0.16 show_table with byte-identical output
+  * retained the previous renderers as a fallback for MetidaBase 0.11-0.15
+
 v0.17.6
   * added a narrow categorical contrasts compatibility shim and verified StatsModels 0.7.3-0.7.10 with CategoricalArrays 1
   * made CategoricalArrays a direct runtime dependency and removed its transitive import from MetidaBase

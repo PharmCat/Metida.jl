@@ -168,6 +168,12 @@ Metida.getlog
 Metida.gmatrix
 ```
 
+### Metida.g_shrinkage
+
+```@docs
+Metida.g_shrinkage
+```
+
 ### Metida.reml_hessian
 
 ```@docs
@@ -202,6 +208,12 @@ Metida.rand!
 
 ```@docs
 Metida.raneff
+```
+
+### Metida.raneff_table
+
+```@docs
+Metida.raneff_table
 ```
 
 ### Metida.raneffn
@@ -362,6 +374,12 @@ Metida.modelmatrix
 Metida.nobs
 ```
 
+### Metida.predict
+
+```@docs
+Metida.predict
+```
+
 ### Metida.response
 
 ```@docs
@@ -372,6 +390,12 @@ Metida.response
 
 ```@docs
 Metida.responsename
+```
+
+### Metida.residuals
+
+```@docs
+Metida.residuals
 ```
 
 ### Metida.stderror
