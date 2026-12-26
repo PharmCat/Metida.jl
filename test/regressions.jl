@@ -1167,4 +1167,115 @@ end
         end
     end
 
+    @testset "    bootstrap studentized formulas and validation" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        bv = [[0.8, 1.2, 1.4], [2.1, 1.9, 2.2]]
+        vv = [[0.1, 0.2, 0.25], [0.3, 0.5, 0.6]]
+        tv = [Float64[] for _ in 1:Metida.thetalength(lmm)]
+        br = Metida.BootstrapResult(lmm, ["a", "b"], [1.0, 2.0], [0.2, 0.4],
+            Metida.theta(lmm), bv, vv, tv, Int[], [0], Metida.LMMLogMsg[])
+        for i in 1:2
+            t = (bv[i] .- br.beta[i]) ./ vv[i]
+            expected = (br.beta[i] - quantile(t, 0.975) * br.se[i],
+                br.beta[i] - quantile(t, 0.025) * br.se[i])
+            @test Metida.confint(br, i; method = :studentized) == expected
+        end
+        @test length(Metida.confint(br; method = :studentized)) == 2
+        @test_throws ArgumentError Metida.confint(br, 1; method = :studentized, metric = :sd)
+        @test_throws ArgumentError Metida.confint(br, 1; method = :studentized, level = 1.0)
+        bad = deepcopy(br)
+        bad.vv[1] .= 0.0
+        @test all(isnan, Metida.confint(bad, 1; method = :studentized))
+        bad.vv[1] .= NaN
+        @test all(isnan, Metida.confint(bad, 1; method = :studentized))
+        removed = Metida.BootstrapResult(lmm, br.cn, br.beta, br.se, br.theta,
+            br.bv, br.vv, br.tv, [1], [0], br.log)
+        t = (bv[1][2:end] .- br.beta[1]) ./ vv[1][2:end]
+        expected = (br.beta[1] - quantile(t, 0.975) * br.se[1],
+            br.beta[1] - quantile(t, 0.025) * br.se[1])
+        @test Metida.confint(removed, 1; method = :studentized, delrml = true) == expected
+
+        grid = [0.01, 0.05, 0.1]
+        alpha, state = Metida._calibrated_alpha(grid, [0.99, 0.95, 0.8], 0.95)
+        @test alpha ≈ 0.05
+        @test state == :ok
+        @test Metida._calibrated_alpha(grid, [0.9, 0.8, 0.7], 0.95)[2] == :calibration_limit
+        @test Metida._calibrated_alpha(grid, [0.99, 0.98, 0.97], 0.95)[2] == :calibration_limit
+        @test Metida._indirect_update(1.0, 1.2, 0.7) ≈ 1.5
+
+        calibrated = Metida.CalibratedBootstrapResult(br, 0.95, grid,
+            zeros(3, 2), [0.5, 0.5], [:ok, :ok], 0, 0, false, 0)
+        t = (bv[1] .- br.beta[1]) ./ vv[1]
+        expected = (br.beta[1] - quantile(t, 0.75) * br.se[1],
+            br.beta[1] - quantile(t, 0.25) * br.se[1])
+        @test Metida.confint(calibrated, 1) == expected
+        @test_throws ArgumentError Metida.confint(calibrated, 1; level = 0.9)
+        indirect = Metida.IndirectBootstrapResult(br, 0.95, [1.4, 2.2], [0.4, 0.2],
+            [1, 1], [:ok, :ok], 0, false, 0)
+        t = (bv[1] .- 1.4) ./ vv[1]
+        expected = (1.4 - quantile(t, 0.975) * br.se[1],
+            1.4 - quantile(t, 0.025) * br.se[1])
+        @test Metida.confint(indirect, 1) == expected
+    end
+
+    @testset "    bootstrap RNG, boundary and failure contracts" begin
+        lmm = _refmodel(); Metida.fit!(lmm)
+        original_y = copy(lmm.data.yv)
+        original_beta = copy(lmm.result.beta)
+        original_theta = copy(lmm.result.theta)
+        for double in (false, true)
+            br1 = Metida.bootstrap(lmm; n = 5, double, verbose = false, rng = StableRNG(101))
+            br2 = Metida.bootstrap(lmm; n = 5, double, verbose = false, rng = StableRNG(101))
+            @test br1.bv == br2.bv
+            @test br1.vv == br2.vv
+            @test br1.tv == br2.tv
+            @test Metida.confint(br1, 1; method = :studentized) ==
+                Metida.confint(br2, 1; method = :studentized)
+        end
+        calibrated1 = calibrated_bootstrap(lmm; outer = 3, inner = 3,
+            verbose = false, rng = StableRNG(102))
+        calibrated2 = calibrated_bootstrap(lmm; outer = 3, inner = 3,
+            verbose = false, rng = StableRNG(102))
+        @test calibrated1.br.bv == calibrated2.br.bv
+        @test calibrated1.br.tv == calibrated2.br.tv
+        @test calibrated1.adjusted_alpha == calibrated2.adjusted_alpha
+        @test calibrated1.status == calibrated2.status
+        indirect1 = indirect_bootstrap(lmm; n = 5, maxiter = 2,
+            verbose = false, rng = StableRNG(103))
+        indirect2 = indirect_bootstrap(lmm; n = 5, maxiter = 2,
+            verbose = false, rng = StableRNG(103))
+        @test indirect1.br.bv == indirect2.br.bv
+        @test indirect1.br.tv == indirect2.br.tv
+        @test indirect1.gamma == indirect2.gamma
+        @test indirect1.status == indirect2.status
+        @test lmm.data.yv == original_y
+        @test lmm.result.beta == original_beta
+        @test lmm.result.theta == original_theta
+
+        data = (var = zeros(Float64, 20), subject = repeat(string.(1:5), inner = 4))
+        boundary_lmm = Metida.LMM(@formula(var ~ 1), data;
+            random = Metida.VarEffect(Metida.@covstr(1 | subject), Metida.SI))
+        Metida.fit!(boundary_lmm; hes = false)
+        @test Metida._covariance_boundary(boundary_lmm)
+        cb = calibrated_bootstrap(boundary_lmm; outer = 2, inner = 2, verbose = false)
+        @test all(==(:boundary), cb.status)
+        @test all(isnan, Metida.confint(cb, 1))
+        ib = indirect_bootstrap(boundary_lmm; n = 2, verbose = false)
+        @test all(==(:boundary), ib.status)
+        @test all(isnan, Metida.confint(ib, 1))
+
+        failed = calibrated_bootstrap(lmm; outer = 2, inner = 2, verbose = false,
+            init = fill(NaN, Metida.thetalength(lmm)))
+        @test failed.outer_failures == 2
+        @test all(==(:insufficient_replicates), failed.status)
+        failed_indirect = indirect_bootstrap(lmm; n = 2, verbose = false,
+            init = fill(NaN, Metida.thetalength(lmm)))
+        @test all(status -> status in (:fit_failure, :insufficient_replicates), failed_indirect.status)
+
+        lrd = _rdmodel(); Metida.fit!(lrd)
+        dropped = findfirst(isnan, Metida.stderror(lrd))
+        brd = Metida.bootstrap(lrd; n = 2, verbose = false, rng = StableRNG(104))
+        @test all(isnan, Metida.confint(brd, dropped; method = :studentized))
+    end
+
 end

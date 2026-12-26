@@ -90,6 +90,10 @@ const OTHEROPTIONS = [
     ("n",         "`bootstrap`",                      ["bootstrap"]),
     ("double",    "`bootstrap`",                      ["bootstrap"]),
     ("rng",       "`bootstrap`",                      ["bootstrap"]),
+    ("outer",     "`calibrated_bootstrap`",           ["calibrated_bootstrap"]),
+    ("inner",     "`calibrated_bootstrap`",           ["calibrated_bootstrap"]),
+    ("maxiter",   "`indirect_bootstrap`",             ["indirect_bootstrap"]),
+    ("rtol",      "`indirect_bootstrap`",             ["indirect_bootstrap"]),
 ]
 
 # выводимые величины: имя в таблице => что искать, и, где имени в коде нет,

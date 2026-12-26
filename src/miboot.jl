@@ -186,18 +186,19 @@ end
 """
     Make distribution vector for each lmm block
 """
-function make_dist_vec!(dist, lmm::LMM)
+function make_dist_vec!(dist, lmm::LMM, theta, beta)
     nb   = nblocks(lmm)
     Base.Threads.@threads for i = 1:nb
         q    = length(lmm.covstr.vcovblock[i])
         m    = Vector{Float64}(undef, q)
-        mul!(m, lmm.dv.xv[i], lmm.result.beta)
+        mul!(m, lmm.dv.xv[i], beta)
         V    = zeros(Float64, q, q)
-        vmatrix!(V, lmm.result.theta, lmm, i)
+        vmatrix!(V, theta, lmm, i)
         dist[i] = MvNormal(m, Symmetric(V))
     end
     dist
 end
+make_dist_vec!(dist, lmm::LMM) = make_dist_vec!(dist, lmm, lmm.result.theta, lmm.result.beta)
 """
     Try to fit temprorary made lmm object
 """
@@ -209,6 +210,23 @@ function fit_lmm!(lmmb, init, dist, rng)
     end
     fit!(lmmb; init = init, hes = false)
     lmmb
+end
+
+function _bootstrap_scratch(lmm::LMM)
+    mres = ModelResult(false, nothing, fill(NaN, thetalength(lmm)), NaN,
+        fill(NaN, lmm.rankx), nothing, fill(NaN, lmm.rankx, lmm.rankx),
+        fill(NaN, lmm.rankx), nothing, false)
+    return LMM(lmm.model, lmm.f, lmm.modstr, lmm.covstr, lmm.data,
+        LMMDataViews(lmm.dv.xv, deepcopy(lmm.dv.yv)), lmm.nfixed, lmm.rankx,
+        lmm.pivotvec, mres, lmm.maxvcbl, lmm.wts, Vector{LMMLogMsg}(undef, 0))
+end
+
+function _empty_bootstrap_result(lmm::LMM)
+    bv = [Float64[] for _ in 1:coefn(lmm)]
+    vv = [Float64[] for _ in 1:coefn(lmm)]
+    tv = [Float64[] for _ in 1:thetalength(lmm)]
+    return BootstrapResult(lmm, coefnames(lmm), coef(lmm), stderror(lmm), theta(lmm),
+        bv, vv, tv, Int[], [0], Vector{LMMLogMsg}(undef, 0))
 end
 """
     check_lmm!(rml, log, lmmb, i)
@@ -254,10 +272,42 @@ function boundary_report!(log, lmm, tv, n; vartol = 1e-6, rhotol = 1e-6)
     end
     return nvb, nrb
 end
+
+function _covariance_boundary(lmm::LMM; vartol = 1e-6, rhotol = 1e-6)
+    theta = lmm.result.theta
+    for i in 1:lmm.covstr.tl
+        if lmm.covstr.ct[i] == :var && abs(theta[i]) < vartol
+            return true
+        elseif lmm.covstr.ct[i] == :rho && 1 - abs(theta[i]) < rhotol
+            return true
+        end
+    end
+    return false
+end
+
+function _bootstrap_boundary_count(lmm::LMM, tv; vartol = 1e-6, rhotol = 1e-6)
+    isempty(tv) && return 0
+    n = length(tv[1])
+    count = 0
+    for replicate in 1:n
+        boundary = false
+        for i in 1:lmm.covstr.tl
+            value = tv[i][replicate]
+            if lmm.covstr.ct[i] == :var && abs(value) < vartol
+                boundary = true
+            elseif lmm.covstr.ct[i] == :rho && 1 - abs(value) < rhotol
+                boundary = true
+            end
+        end
+        count += boundary
+    end
+    return count
+end
+
 """
     Simple bootstrap.
 """
-function bootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
+function _bootstrap_with_(lmm::LMM{T}, theta, beta; n, verbose, init, rng, del) where T
     # One strap vector per coefficient of X, so that straps(br, j) stays aligned
     # with coefnames(br) and br.beta. coef_/stderror_ are of length rankx, so on
     # a rank-deficient model the estimable positions are filled through
@@ -285,7 +335,7 @@ function bootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
     lmmb = LMM(lmm.model, lmm.f, lmm.modstr, lmm.covstr, lmm.data, LMMDataViews(lmm.dv.xv, deepcopy(lmm.dv.yv)), lmm.nfixed, lmm.rankx, lmm.pivotvec, mres, lmm.maxvcbl, lmm.wts, Vector{LMMLogMsg}(undef, 0))
 
     dist = Vector{FullNormal}(undef, nblocks(lmm))
-    make_dist_vec!(dist, lmm)
+    make_dist_vec!(dist, lmm, theta, beta)
 
     lmmlog!(log, 1, LMMLogMsg(:INFO, "Start bootstrap..."))
 
@@ -326,8 +376,12 @@ function bootstrap_(lmm::LMM{T}; n, verbose, init, rng, del) where T
         end
         resize!(rml, 0)
     end
-    BootstrapResult(lmm, coefnames(lmm), coef(lmm), stderror(lmm), theta(lmm), bv, vv, tv, rml, deln, log)
+    BootstrapResult(lmm, coefnames(lmm), coef(lmm), stderror(lmm), theta_(lmm), bv, vv, tv, rml, deln, log)
 end
+
+bootstrap_(lmm::LMM; n, verbose, init, rng, del) =
+    _bootstrap_with_(lmm, lmm.result.theta, lmm.result.beta; n, verbose, init, rng, del)
+
 """
     Double bootstrap.
 """
@@ -653,6 +707,21 @@ function generate_mi(rng, data, dv::LMMDataViews{T}, vcovblock, mrs, rb, ty)  wh
     LMMData(data.xv, yv), LMMDataViews(dv.xv, y)
 end
 ################################################################################
+function _studentized_interval(beta, se, bv, vv, level)
+    (0 < level < 1) || throw(ArgumentError("level must be between 0 and 1"))
+    length(bv) == length(vv) || throw(ArgumentError("Coefficient and SE bootstrap vectors have different lengths"))
+    if !isfinite(beta) || !isfinite(se) || se <= 0
+        return (NaN, NaN)
+    end
+    valid = isfinite.(bv) .& isfinite.(vv) .& (vv .> 0)
+    count(valid) < 2 && return (NaN, NaN)
+    t = (bv[valid] .- beta) ./ vv[valid]
+    alpha = 1 - level
+    lower_q = quantile(t, alpha / 2)
+    upper_q = quantile(t, 1 - alpha / 2)
+    return (beta - upper_q * se, beta - lower_q * se)
+end
+
 """
 StatsBase.confint(br::BootstrapResult, n::Int; level::Float64=0.95, method=:bp, metric = :coef, delrml = false)
 
@@ -663,9 +732,27 @@ Confidence interval for bootstrap result.
 - :rbp - reverse bootstrap percentile;
 - :norm - Normal distribution;
 - :bcnorm - Bias corrected Normal distribution;
-- :jn - bias corrected (jackknife resampling).
+- :jn - bias corrected (jackknife resampling);
+- :studentized - bootstrap-t using the coefficient and its bootstrap standard errors.
+
+The recommended method for fixed-effect coefficients is `:studentized`. The
+legacy default `:bp` is retained for compatibility. Studentization is defined
+only for `metric = :coef`. Replicates with non-finite estimates or non-positive
+standard errors are excluded. At least two valid replicates are required.
+Use `del = false` in `bootstrap` to retain failed fits for diagnostics; `deln`
+and the log record deletions made by `del = true`.
 """
 function StatsBase.confint(br::BootstrapResult, n::Int; level::Float64=0.95, method=:bp, metric = :coef, delrml = false)
+    if method == :studentized
+        metric == :coef || throw(ArgumentError("Studentized intervals are defined only for metric = :coef"))
+        bv = br.bv[n]
+        vv = br.vv[n]
+        if length(br.rml) > 0 && delrml
+            bv = deleteat!(copy(bv), br.rml)
+            vv = deleteat!(copy(vv), br.rml)
+        end
+        return _studentized_interval(br.beta[n], br.se[n], bv, vv, level)
+    end
     if metric == :coef
         v = straps(br, n)
     elseif metric == :sd
@@ -677,7 +764,7 @@ function StatsBase.confint(br::BootstrapResult, n::Int; level::Float64=0.95, met
     end
     
     if length(br.rml) > 0 && delrml
-         v = deleteat(v, br.rml)
+         v = deleteat!(copy(v), br.rml)
     end
     
     if method == :bp

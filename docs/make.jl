@@ -20,6 +20,7 @@ makedocs(
         "REML Details" => "details.md",
         "DF Details" => "degrees_of_freedom.md",
         "Bootstrap" => "boot.md",
+        "Bootstrap CI study" => "bootstrap_ci_research.md",
         "Multiple imputation" => "mi.md",
         "Benchmark" => "bench.md",
         "Validation" => "validation.md",
