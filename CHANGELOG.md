@@ -1,4 +1,8 @@
 v0.17.7
+  * added studentized bootstrap-t confidence intervals for fixed-effect coefficients while retaining the legacy :bp default
+  * added experimental calibrated_bootstrap with nested coverage calibration and indirect_bootstrap with simulation-based bias correction
+  * added explicit bootstrap boundary, failed-fit, calibration-limit and insufficient-replicate status handling with reproducible RNG
+  * fixed bootstrap confint deletion of failed replicates with delrml = true
   * added raneff_table and conditional/marginal predict and residuals for fitted observations
   * added g_shrinkage for empirical component-wise variance shrinkage of random-effect BLUPs
   * Satterthwaite DDF now return NaN at an estimated correlation boundary after independent simulation rejected the constrained alternative

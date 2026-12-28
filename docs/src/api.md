@@ -314,6 +314,30 @@ Metida.coeftable
 Metida.confint
 ```
 
+### Metida.calibrated_bootstrap
+
+```@docs
+Metida.calibrated_bootstrap
+```
+
+### Metida.indirect_bootstrap
+
+```@docs
+Metida.indirect_bootstrap
+```
+
+### Metida.impute
+
+```@docs
+Metida.impute
+```
+
+### Metida.pool
+
+```@docs
+Metida.pool
+```
+
 ### Metida.crossmodelmatrix
 
 ```@docs
