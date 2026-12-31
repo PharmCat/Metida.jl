@@ -262,6 +262,7 @@ function lsmeans(lmm::LMM, factors::AbstractVector{Symbol};
                  weights::Symbol = :equal,
                  at::Dict{Symbol, Float64} = Dict{Symbol, Float64}())
     isfitted(lmm) || error("Model not fitted!")
+    _checklevel(level)
     isempty(factors) && throw(ArgumentError("no factors given"))
     length(unique(factors)) == length(factors) ||
         throw(ArgumentError("factors repeat: $(factors)"))

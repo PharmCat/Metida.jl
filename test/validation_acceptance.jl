@@ -11,6 +11,14 @@ using Test, CSV, DataFrames
 
 include(joinpath(@__DIR__, "..", "docs", "validation", "acceptance.jl"))
 
+function write_test_metadata(dir)
+    CSV.write(joinpath(dir, "run-metadata.tsv"),
+        DataFrame(key = ["git_sha", "git_dirty", "julia", "project", "dependencies", "unix_time"],
+            value = ["93f9205a2580b1791911067b38044351656656ba", "true", string(VERSION),
+                ValidationPaths.PROJECT_ROOT, "Metida=0.17.7;MetidaBase=0.16.0", string(time())]);
+        delim = '\t')
+end
+
 # AccTestSet считает прошедшие, упавшие, ошибочные и broken, а не падает на
 # первом же несовпадении, и записывает исход раздела.
 @testset "AccTestSet counting" begin
@@ -55,6 +63,7 @@ end
     acc = joinpath(dir, "validation_acceptance.tsv")
     CSV.write(acc, DataFrame(scenario = ["API-JOURNAL"], status = ["PASS"]);
               delim = '\t')
+    write_test_metadata(dir)
     missing_log = joinpath(dir, "no-such-testlog.csv")
     ok, txt = acceptance_verdict_from_files(; acc, log = missing_log)
     @test !ok
@@ -83,8 +92,10 @@ end
                              expected = ["e"], actual = ["a"], atol = ["t"],
                              origin = ["o"], source = ["src"], func = ["f"],
                              expr = ["x"], file = ["fl"], line = ["1"]))
-    CSV.write(acc, DataFrame(scenario = ["API-JOURNAL"], status = ["PASS"]);
-              delim = '\t')
+    CSV.write(acc, DataFrame(scenario = ["API-JOURNAL"], kind = ["outcome"],
+        quantity = [""], variant = [""], what = ["1 passed"], status = ["PASS"]);
+        delim = '\t')
+    write_test_metadata(dir)
     ok, txt = acceptance_verdict_from_files(; acc, log)
     @test !ok
     @test occursin("PKG-TEST", txt)
@@ -170,11 +181,62 @@ end
     accf = joinpath(dir, "validation_acceptance.tsv")
     CSV.write(accf, DataFrame(scenario = [r.scenario for r in ACCEPTANCE],
                               kind = [r.kind for r in ACCEPTANCE],
+                              quantity = [r.quantity for r in ACCEPTANCE],
+                              variant = [r.variant for r in ACCEPTANCE],
+                              what = fill("1 passed", length(ACCEPTANCE)),
                               status = [r.status for r in ACCEPTANCE]);
               delim = '\t')
+    write_test_metadata(dir)
     ok, txt = acceptance_verdict_from_files(; acc = accf, log)
     @test ok
     @test occursin("VERDICT: ACCEPTED", txt)
     acceptance_reset!()
     @test isempty(ACCEPTANCE)
+end
+
+@testset "verdict rejects incomplete and inconsistent evidence (M12)" begin
+    dir = mktempdir()
+    acc = joinpath(dir, "validation_acceptance.tsv")
+    log = joinpath(dir, "testlog.csv")
+    journal = DataFrame(status = ["pass"], section = ["s"], description = ["d"], key = ["k"],
+        expected = ["e"], actual = ["a"], atol = ["t"], origin = ["o"], source = ["src"],
+        func = ["f"], expr = ["x"], file = ["fl"], line = ["1"])
+    CSV.write(log, journal)
+    rows = DataFrame(scenario = ACC_REQUIRED,
+        kind = fill("outcome", length(ACC_REQUIRED)),
+        quantity = fill("", length(ACC_REQUIRED)), variant = fill("", length(ACC_REQUIRED)),
+        value = fill(NaN, length(ACC_REQUIRED)), reference = fill(NaN, length(ACC_REQUIRED)),
+        difference = fill(NaN, length(ACC_REQUIRED)), relerr = fill(NaN, length(ACC_REQUIRED)),
+        limit = fill(NaN, length(ACC_REQUIRED)), evidence = fill("test", length(ACC_REQUIRED)),
+        what = fill("1 passed", length(ACC_REQUIRED)), status = fill("PASS", length(ACC_REQUIRED)))
+    write_test_metadata(dir)
+    CSV.write(acc, rows; delim = '\t')
+    @test first(acceptance_verdict_from_files(; acc, log))
+    for (label, mutate) in [
+            ("all skip", a -> (a.status .= "SKIP")),
+            ("zero assertions", a -> (a.what .= "0 passed")),
+            ("lowercase fail", a -> (a.status[1] = "fail")),
+            ("duplicate record", a -> push!(a, a[1, :])),
+            ("unknown status", a -> (a.status[1] = "DONE")),
+            ("unexpected scenario", a -> (a.scenario[1] = "OTHER"))]
+        CSV.write(acc, copy(rows); delim = '\t')
+        a = CSV.read(acc, DataFrame; delim = '\t')
+        mutate(a)
+        CSV.write(acc, a; delim = '\t')
+        ok, txt = acceptance_verdict_from_files(; acc, log)
+        @test !ok || @error "acceptance unexpectedly passed" label txt
+    end
+    CSV.write(acc, rows; delim = '\t')
+    CSV.write(log, DataFrame(status = ["fail"], section = ["s"], description = ["d"], key = ["k"],
+        expected = ["e"], actual = ["a"], atol = ["t"], origin = ["o"], source = ["src"],
+        func = ["f"], expr = ["x"], file = ["fl"], line = ["1"]))
+    @test !first(acceptance_verdict_from_files(; acc, log))
+    CSV.write(log, journal)
+    CSV.write(joinpath(dir, "run-metadata.tsv"),
+        DataFrame(key = ["git_sha", "git_dirty", "julia", "project", "dependencies", "unix_time"],
+            value = ["not-a-sha", "true", string(VERSION), ValidationPaths.PROJECT_ROOT,
+                "Metida=0.17.7", string(time())]); delim = '\t')
+    @test !first(acceptance_verdict_from_files(; acc, log))
+    rm(joinpath(dir, "run-metadata.tsv"))
+    @test !first(acceptance_verdict_from_files(; acc, log))
 end

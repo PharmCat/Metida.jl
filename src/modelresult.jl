@@ -11,8 +11,9 @@ mutable struct ModelResult
     se::Vector{Float64}
     grc::Union{Vector, Nothing}
     ipd::Bool
-    function ModelResult(fit, optim, theta, reml, beta, h, c, se, grc, idp)
-        new(fit, optim, theta, reml, beta, h, c, se, grc, idp)
+    converged::Bool
+    function ModelResult(fit, optim, theta, reml, beta, h, c, se, grc, idp, converged = false)
+        new(fit, optim, theta, reml, beta, h, c, se, grc, idp, converged)
     end
     #function ModelResult()
     #    ModelResult(false, nothing, nothing, NaN, nothing, nothing, nothing, nothing, nothing, false)

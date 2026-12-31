@@ -238,10 +238,14 @@ message of level `:ERROR` is written to `log`.
 See also [`boundary_report!`](@ref).
 """
 function check_lmm!(rml, log, lmmb, i)
-    if !isfitted(lmmb)
+    # External backends may not report optimizer convergence; screen on it
+    # only when the information is available.
+    ok = isfitted(lmmb) && (isnothing(lmmb.result.optim) || lmmb.result.converged)
+    if !ok
         push!(rml, i)
         lmmlog!(log, 1, LMMLogMsg(:ERROR, "Iteration $i was not successful."))
     end
+    ok
 end
 """
     boundary_report!(log, lmm, tv, n; vartol = 1e-6, rhotol = 1e-6)
@@ -729,9 +733,9 @@ Confidence interval for bootstrap result.
 *method:
 - :bp - bootstrap percentile;
 - :rbp - reverse bootstrap percentile;
-- :norm - Normal distribution;
-- :bcnorm - Bias corrected Normal distribution;
-- :jn - bias corrected (jackknife resampling);
+- :norm - Normal distribution, centered at the point estimate of the selected `metric`;
+- :bcnorm - Bias corrected Normal distribution, centered at the point estimate of the selected `metric`;
+- :jn - disabled. Its legacy acceleration deleted bootstrap replicates rather than original subjects, so it is not a valid subject-level BCa correction. Calling it raises `ArgumentError`; use `:studentized`, `:bp`, `:rbp`, `:norm` or `:bcnorm`;
 - :studentized - bootstrap-t using the coefficient and its bootstrap standard errors.
 
 The recommended method for fixed-effect coefficients is `:studentized`. The
@@ -742,6 +746,7 @@ Use `del = false` in `bootstrap` to retain failed fits for diagnostics; `deln`
 and the log record deletions made by `del = true`.
 """
 function StatsBase.confint(br::BootstrapResult, n::Int; level::Float64=0.95, method=:bp, metric = :coef, delrml = false)
+    _checklevel(level)
     if method == :studentized
         metric == :coef || throw(ArgumentError("Studentized intervals are defined only for metric = :coef"))
         bv = br.bv[n]
@@ -769,13 +774,13 @@ function StatsBase.confint(br::BootstrapResult, n::Int; level::Float64=0.95, met
     if method == :bp
         confint_q(br, v, n, 1-level)
     elseif method == :rbp
-        confint_rq(br, v, n, 1-level)
+        confint_rq(br, v, n, 1-level, _confint_center(br, n, metric))
     elseif method == :norm
-        confint_n(br, v, n, 1-level)
+        confint_n(br, v, n, 1-level, _confint_center(br, n, metric))
     elseif method == :bcnorm
-        confint_bcn(br, v, n, 1-level)
+        confint_bcn(br, v, n, 1-level, _confint_center(br, n, metric))
     elseif method == :jn
-        confint_jn(br, v, n, 1-level)
+        throw(ArgumentError("method = :jn is disabled: legacy acceleration deletes bootstrap replicates rather than original subjects and is not a valid BCa correction; use :studentized, :bp, :rbp, :norm or :bcnorm"))
     else
         error("Method unknown!")
     end
@@ -795,18 +800,24 @@ function StatsBase.confint(br::BootstrapResult; level::Float64=0.95, method=:bp,
     v
 end
 ####
+function _confint_center(br::BootstrapResult, i::Int, metric::Symbol)
+    metric == :coef  && return br.beta[i]
+    metric == :sd    && return br.se[i]
+    metric == :theta && return br.theta[i]
+    error("Unknown metric")
+end
 function confint_q(::BootstrapResult, v, i::Int, alpha)
     (quantile(v, alpha/2), quantile(v, 1-alpha/2))
 end
-function confint_rq(bt::BootstrapResult, v, i::Int, alpha)
-    (2bt.beta[i]-quantile(v, 1-alpha/2), 2bt.beta[i]-quantile(v, alpha/2))
+function confint_rq(bt::BootstrapResult, v, i::Int, alpha, c0)
+    (2c0-quantile(v, 1-alpha/2), 2c0-quantile(v, alpha/2))
 end
-function confint_n(bt::BootstrapResult, v, i::Int, alpha)
-    d = Normal(bt.beta[i], sqrt(var(v)))
+function confint_n(bt::BootstrapResult, v, i::Int, alpha, c0)
+    d = Normal(c0, sqrt(var(v)))
     (quantile(d, alpha/2), quantile(d, 1-alpha/2))
 end
-function confint_bcn(bt::BootstrapResult, v, i::Int, alpha)
-    d = Normal(2bt.beta[i] - mean(v), sqrt(var(v)))
+function confint_bcn(bt::BootstrapResult, v, i::Int, alpha, c0)
+    d = Normal(2c0 - mean(v), sqrt(var(v)))
     (quantile(d, alpha/2), quantile(d, 1-alpha/2))
 end
 function jn(v)
@@ -814,21 +825,24 @@ function jn(v)
     n  = length(v)
     @. (s - v) / (n-1)
 end
-function confint_jn(bt::BootstrapResult, v, i::Int, alpha)
+function confint_jn(bt::BootstrapResult, v, i::Int, alpha, c0)
 
-    m0    = bt.beta[i]
+    m0    = c0
     n     = length(v)
     j     = jn(v)
-    theta = sum(j)/n  # - CHECK THIS theta = m0
+    theta = sum(j)/n
     sum1 = sum(x->(theta-x)^3, j)
     sum2 = sum(x->(theta-x)^2, j)
     a    = sum1 / sqrt(sum2^3) / 6
     z0 = quantile(Normal(), count(x-> x < m0, v)/n)
+    if !isfinite(z0)
+        @warn "jn interval is unavailable: replicate share at the point estimate is degenerate (0 or 1)."
+        return (NaN, NaN)
+    end
     z1 = z0 + quantile(Normal(), alpha/2)
     z2 = z0 + quantile(Normal(), 1-alpha/2)
     a1 = cdf(Normal(), z0 + z1/(1-a*z1))
     a2 = cdf(Normal(), z0 + z2/(1-a*z2))
-    a1, a2
     (quantile(v, a1), quantile(v, a2))
 end
 ################################################################################

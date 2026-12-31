@@ -79,7 +79,10 @@ function _kr_components(lmm)
     P = [zeros(T, p, p) for _ in 1:k]
     Q = [zeros(T, p, p) for _ in 1:k, _ in 1:k]
     R = [zeros(T, p, p) for _ in 1:k, _ in 1:k]
-    data = LMMDataViews(lmm)
+    # The components live on the retained (full-rank) basis, the same basis as
+    # β and C: with a rank-deficient X the blocked views of lmm.dv carry the
+    # reduced columns selected by pivotvec, while lmm.data.xv keeps all columns.
+    data = lmm.dv
     for block in 1:length(lmm.covstr.vcovblock)
         X = data.xv[block]
         vf = x -> _kr_blockvec(x, lmm, data, block)

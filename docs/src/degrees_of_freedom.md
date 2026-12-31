@@ -44,20 +44,31 @@ sanity bound and as an explicitly requested alternative, not as an automatic fal
 
 ## 3. Containment
 
-`dof_contain(lmm, i)` reproduces the containment rule of `PROC MIXED`. For
-coefficient ``i``:
+!!! warning "Experimental - not PROC MIXED containment"
+    `dof_contain` is Metida's own experimental containment-style rule. It does
+    **not** reproduce `PROC MIXED` with `DDFM=CONTAIN`: SAS assigns denominator
+    degrees of freedom from the *containment* relation between the fixed term and
+    the random effect as written in the `RANDOM` statement (a random effect
+    contains a fixed term only when the fixed term is syntactically nested in the
+    random effect, with the random effect's contribution to the rank counted
+    accordingly). Metida instead selects every random effect whose variable set
+    *intersects* the fixed term's variables and returns a rank based on that
+    effect's full design matrix. With interaction terms or multiple random
+    effects the two rules can give different numbers, so do not use `ddf = :contain`
+    to reproduce a published SAS analysis.
+
+For coefficient ``i``:
 
 1. Find the model term ``T`` that coefficient ``i`` belongs to
    (`lmm.modstr.assign[i]`), and its set of variables
    ``\mathcal{V}(T)`` = `StatsModels.termvars`.
-2. For every random effect ``r`` whose own variables intersect ``\mathcal{V}(T)``,
-   compute
+2. For every random effect ``r`` that syntactically contains ``T`` (all variables of ``T`` occur in the random effect), compute the **rank contribution**
 ```math
-\mathrm{rank}\!\left(\big[\,X \;\; Z_r\,\big]\right)
+\operatorname{rank}\!\left(\big[\,X \;\; Z_r\,\big]\right) - \operatorname{rank}(X),
 ```
    where ``Z_r`` is the **full** design matrix of that random effect - the
    Kronecker expansion over all its subjects, of size ``N \times (q_r \cdot n_r)``.
-3. Return the minimum over those ranks. If no random effect contains the term,
+3. Return the minimum over those contributions. If no random effect contains the term,
    return ``N - \mathrm{rank}([X\;Z])`` with ``Z`` the concatenation of all
    ``Z_r``.
 
@@ -332,10 +343,12 @@ covariance structure and to the imbalance of the design. At an estimated
 correlation boundary it deliberately returns `NaN`; this is not a license to
 substitute another DDF method silently.
 
-**`:contain`** is worth using when reproducing a published `PROC MIXED` analysis
-that specified `DDFM=CONTAIN`, or when ``\hat\theta`` sits on a boundary and the
-Satterthwaite machinery returns `NaN`. It ignores ``\hat\theta`` entirely, which is
-both its robustness and its weakness.
+**`:contain`** is worth using when ``\hat\theta`` sits on a boundary and the
+Satterthwaite machinery returns `NaN`, or as a design-based integer reference.
+It ignores ``\hat\theta`` entirely, which is both its robustness and its
+weakness. It is Metida's own experimental rule and does not reproduce
+`PROC MIXED` `DDFM=CONTAIN` (see the warning in section 3), so it is not a
+drop-in substitute when replicating a published SAS analysis.
 
 **`:residual`** is for balanced designs with a single variance component, and as an
 upper reference point.

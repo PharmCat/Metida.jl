@@ -181,17 +181,25 @@ mcucic = zeros(Float64, RDS_N)
             mclcic[i] = ci_c[1]
             mcucic[i] = ci_c[2]
 
-            # Ручная формула интервала и confint должны давать одно значение.
+            # Ручная формула интервала и confint должны давать одно значение
+            # при доступном DDF. Для boundary C ожидается диагностированный NaN,
+            # а не исключение TDist(NaN) и не подстановка другого DDF.
             dfb = Metida.dof_satter(lmmb)[end]
             dfc = Metida.dof_satter(lmmc)[end]
+            @test isfinite(dfb)
+            @test (i in [1, 3, 5, 6, 13, 15, 16, 24, 25]) == !isfinite(dfc)
+            if isfinite(dfc)
+                @test mclcic[i] ≈ coef(lmmc)[end] -
+                    stderror(lmmc)[end] * quantile(TDist(dfc), 1.0 - 0.1 / 2)
+                @test mcucic[i] ≈ coef(lmmc)[end] +
+                    stderror(lmmc)[end] * quantile(TDist(dfc), 1.0 - 0.1 / 2)
+            else
+                @test isnan(ci_c[1]) && isnan(ci_c[2])
+            end
             @test mblcic[i] ≈ coef(lmmb)[end] -
                 stderror(lmmb)[end] * quantile(TDist(dfb), 1.0 - 0.1 / 2)
             @test mbucic[i] ≈ coef(lmmb)[end] +
                 stderror(lmmb)[end] * quantile(TDist(dfb), 1.0 - 0.1 / 2)
-            @test mclcic[i] ≈ coef(lmmc)[end] -
-                stderror(lmmc)[end] * quantile(TDist(dfc), 1.0 - 0.1 / 2)
-            @test mcucic[i] ≈ coef(lmmc)[end] +
-                stderror(lmmc)[end] * quantile(TDist(dfc), 1.0 - 0.1 / 2)
 
             # Метод B против опубликованных границ: exp(x)·100, два знака,
             # критерий - половина последнего знака публикации.

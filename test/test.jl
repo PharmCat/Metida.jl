@@ -512,7 +512,10 @@ end # 5
     Metida.fit!(lmmc)
     @refrel "θ, округленная до печатной точности, дает то же -2logREML" Metida.m2logreml(lmmc, [0.222283, 0.444566]) Metida.m2logreml(lmmc) 1E-6
     @refcheck "s6_lmmc.dof_contain.coef1" Metida.dof_contain(lmmc, 1)  # ref SPSS
-    @refcheck "s6_lmmc.dof_contain.coef5" Metida.dof_contain(lmmc, 5)  # ref SPSS
+    # M17: rank([X Z]) = rank(X) for the formulation main effect, hence zero
+    # rank contribution. SPSS prints 8 for this coefficient; that is recorded as
+    # an expected mismatch, not used to restore the old full-rank rule.
+    @refprop "s6_lmmc: zero rank contribution for formulation" Metida.dof_contain(lmmc, 5) == 0
 
     tt = Metida.typeiii(lmmc)
     @refcheck "s6_lmmc.typeiii_f.period"    tt.f[2]                    # ref SPSS
@@ -734,14 +737,11 @@ end # 8
     Metida.fit!(lwy)
     @test Metida.m2logreml(lwy) ≈ Metida.m2logreml(lws) atol = 1E-8
 
-    # Неверная длина вектора весов - предупреждение, веса игнорируются
-    @test_warn "wts count not equal observations count! wts not used." begin
-        lbad = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
-            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG),
-            wts = ones(10))
-        Metida.fit!(lbad)
-        @test Metida.m2logreml(lbad) ≈ REML0 atol = 1E-6
-    end
+    # Неверная длина вектора весов - ошибка: подмена невзвешенной подгонкой
+    # под видом взвешенной недопустима (аудит M06)
+    @test_throws ErrorException Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
+        random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG),
+        wts = ones(10))
 
     # Матричные веса
     lmw = Metida.LMM(@formula(var ~ sequence + period + formulation), df0;
@@ -1839,7 +1839,7 @@ end
     confint(br, 1; method = :rbp)
     confint(br, 1; method = :norm)
     confint(br, 1; method = :bcnorm)
-    confint(br, 1; method = :jn)
+    @test_throws ArgumentError confint(br, 1; method = :jn)
 
     confint(br, 1; metric = :sd, method = :bp)
     confint(br, 1; metric = :theta, method = :bp)

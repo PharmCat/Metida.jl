@@ -20,7 +20,7 @@ termcolumn(idx, st) = 1 + sum((idx[k] - 1) * st[k] for k in eachindex(st); init 
 ################################################################################
 function initvar(y::Vector, X::Matrix{T}) where T
     qrx  = qr(X)
-    β    = (inv(qrx.R) * qrx.Q') * y
+    β    = qrx \ y
     r    = copy(y)
     LinearAlgebra.BLAS.gemv!('N', one(T), X, β, -one(T), r)
     #r    = y .- X * β

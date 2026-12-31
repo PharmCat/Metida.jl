@@ -9,7 +9,32 @@ struct EstimateTable
     cil::Vector{Float64}
     ciu::Vector{Float64}
 end
-_contrast_estimable(l, P) = norm(l' .- l' * P) < 1e-8
+_contrast_estimable(l, P) = norm(l' .- l' * P) <= 1e-8 * max(1.0, norm(l))
+
+"""
+    check_contrast_estimable(lmm, l::AbstractMatrix)
+
+Throw `ArgumentError` when a row of the contrast matrix `l` is not estimable
+with respect to the fitted basis of `X` (rank-deficient models only): the
+value of `L β` then depends on which columns the rank reduction dropped, so
+no estimable hypothesis exists and the test must not proceed with a finite
+result. Full-rank models pass without checks.
+
+See also [`contrast_se`](@ref).
+"""
+function check_contrast_estimable(lmm, l::AbstractMatrix)
+    coefn(lmm) == lmm.rankx && return nothing
+    piv = view(lmm.pivotvec, 1:lmm.rankx)
+    P   = pinv(lmm.data.xv) * lmm.data.xv
+    for i = 1:size(l, 1)
+        li = vec(view(l, i:i, :))
+        dropped = any(j -> !(j in piv) && !iszero(li[j]), eachindex(li))
+        if dropped && !_contrast_estimable(li, P)
+            throw(ArgumentError("Contrast row $i ($(vec(collect(li)))) is not estimable: it is not in the row space of the fitted model matrix X, so L β depends on the dropped basis columns. Reformulate the hypothesis as an estimable function."))
+        end
+    end
+    return nothing
+end
 
 # Стандартная ошибка контраста.
 function contrast_se(lmm, l::AbstractVector)
@@ -31,10 +56,13 @@ function contrast_se(lmm, l::AbstractVector)
     sqrt(dot(lr, lmm.result.c, lr))
 end
 
+_checklevel(level) = (0 < level < 1) || throw(ArgumentError("level must be in the open interval (0, 1), got $level"))
+
 function contrast_stats(est, se, df, level)
+    _checklevel(level)
     (isfinite(se) && isfinite(df) && df > 0) && isfinite(est) || return (NaN, NaN, NaN, NaN)
-    t    = abs(est / se)
-    pval = ccdf(TDist(df), t) * 2
+    t    = est / se
+    pval = ccdf(TDist(df), abs(t)) * 2
     d    = se * quantile(TDist(df), 1 - (1 - level) / 2)
     (t, pval, est - d, est + d)
 end

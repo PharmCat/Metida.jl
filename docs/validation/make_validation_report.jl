@@ -36,7 +36,7 @@
 # отметкой, что PDF не создан.
 ################################################################################
 
-using Weave
+using Weave, Pkg, CSV, DataFrames
 
 include(joinpath(@__DIR__, "paths.jl"))
 using .ValidationPaths
@@ -231,6 +231,30 @@ function report_kind(doctype::AbstractString)
     error("неизвестный формат: $doctype (ожидается md, pdf или html)")
 end
 
+function write_run_metadata()
+    gitsha = try
+        chomp(read(`git -c safe.directory=$PROJECT_ROOT rev-parse HEAD`, String))
+    catch
+        "unknown"
+    end
+    dirty = try
+        !success(`git -c safe.directory=$PROJECT_ROOT diff --quiet`)
+    catch
+        true
+    end
+    dependencies = try
+        deps = Pkg.dependencies()
+        join(sort(["$name=$(info.version)" for (name, info) in deps]), ";")
+    catch
+        "unavailable"
+    end
+    rows = DataFrame(key = ["git_sha", "git_dirty", "julia", "project", "docs_project",
+                            "dependencies", "unix_time"],
+        value = [gitsha, string(dirty), string(VERSION), PROJECT_ROOT, DOCS_ROOT,
+            dependencies, string(time())])
+    CSV.write(outpath("run-metadata.tsv"), rows; delim = '\t')
+end
+
 function main(args=ARGS)
     doctype = length(args) >= 1 ? args[1] : "md"
     kind = report_kind(doctype)
@@ -243,6 +267,7 @@ function main(args=ARGS)
     # не затрагиваются.
     isdir(OUTDIR) && rm(OUTDIR; recursive=true)
     mkpath(OUTDIR)
+    write_run_metadata()
 
     # PKG-TEST: отдельный процесс Julia с журналом в OUTDIR/testlog.csv.
     pkglog = outpath("pkg-test.log")
@@ -298,6 +323,7 @@ function main(args=ARGS)
     # оставлен пустым, как и раньше.
     pandoc_options = String[]
     println("сборка: ", JMD, " → ", OUTDIR, " [", kind, "]")
+    ENV["METIDA_VALIDATION_KIND"] = kind
     try
         if kind == "md2pdf"
             weave(

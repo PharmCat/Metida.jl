@@ -34,21 +34,28 @@ function rankxz(lmm::LMM, i)
     rank(hcat(lmm.data.xv, zmatrix(lmm, i)))
 end
 
+function _containment_rank(lmm::LMM, i::Int, variables)
+    isempty(variables) && return nothing
+    randomvars = StatsModels.termvars(lmm.covstr.random[i].model)
+    all(v -> v in randomvars, variables) || return nothing
+    return rankxz(lmm, i) - rankx(lmm)
+end
+
 """
     dof_contain(lmm, i)
 
 !!! warning
     Experimental!
-    Compute rank(XZi) for each random effect that syntactically contain factor assigned for β[i] element (Where Zi - Z matrix for random effect i).
-    Minimum returned. If no random effect found  N - rank(XZ) returned.
+    For each random effect whose model syntactically contains the fixed term assigned to coefficient `i`, return the random effect's rank contribution `rank([X Z_r]) − rank(X)`, where `Z_r` is its full design matrix. Return the minimum contribution. If no random effect contains the term, return `N − rank([X Z])`.
 """
 function dof_contain(lmm, i)
     ind  = lmm.modstr.assign[i]
     sym  = StatsModels.termvars(lmm.f.rhs.terms[ind])
     rr   = Vector{Int}(undef, 0)
     for r = 1:length(lmm.covstr.random)
-        if length(intersect(sym, StatsModels.termvars(lmm.covstr.random[r].model))) > 0
-            push!(rr, rankxz(lmm, r))
+        contribution = _containment_rank(lmm, r, sym)
+        if !isnothing(contribution)
+            push!(rr, contribution)
         end
     end
     if length(rr) > 0
@@ -67,8 +74,9 @@ function dof_contain(lmm)
         sym  = StatsModels.termvars(lmm.f.rhs.terms[ind])
         rr   = Vector{Int}(undef, 0)
         for r = 1:length(lmm.covstr.random)
-            if length(intersect(sym, StatsModels.termvars(lmm.covstr.random[r].model))) > 0
-                if rrt[r] == 0 rrt[r] = rankxz(lmm, r) end
+            contribution = _containment_rank(lmm, r, sym)
+            if !isnothing(contribution)
+                if rrt[r] == 0 rrt[r] = rankxz(lmm, r) - rankx(lmm) end
                 push!(rr, rrt[r])
             end
         end
@@ -92,8 +100,9 @@ function dof_contain_f(lmm, i)
     sym  = StatsModels.termvars(lmm.f.rhs.terms[i])
     rr   = Vector{Int}(undef, 0)
     for r = 1:length(lmm.covstr.random)
-        if length(intersect(sym, StatsModels.termvars(lmm.covstr.random[r].model))) > 0
-            push!(rr, rankxz(lmm, r))
+        contribution = _containment_rank(lmm, r, sym)
+        if !isnothing(contribution)
+            push!(rr, contribution)
         end
     end
     if length(rr) > 0

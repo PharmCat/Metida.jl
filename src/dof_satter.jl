@@ -44,7 +44,7 @@ function _hessian_spectrum(lmm::LMM{T}) where T
         d = H[i, i]
         s[i] = d > eps(T) ? inv(sqrt(d)) : one(T)
     end
-    # приведение к корреляционному виду 
+    # приведение к корреляционному виду
     H_scaled = Matrix{T}(undef, n, n)
     @inbounds for j in 1:n
         sj = s[j]

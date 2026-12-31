@@ -92,6 +92,13 @@ struct LMM{T <: AbstractFloat, W <: Union{LMMWts, Nothing}} <: MetidaModel
         if !(tv ⊆ keys(ct)) 
             error("Column(s) ($(setdiff(tv, keys(ct))) not found in table!") 
         end
+        # Rows dropped by missing_omit: external weight vectors/matrices are
+        # aligned to the original rows and must be masked with the same filter.
+        norig = length(Tables.getcolumn(ct, first(tv)))
+        mask  = trues(norig)
+        for col in tv
+            mask .&= .!ismissing.(Tables.getcolumn(ct, col))
+        end
         data, data_ = StatsModels.missing_omit(NamedTuple{tuple(tv...)}(ct))
         lmmlog = Vector{LMMLogMsg}(undef, 0)
         sch    = schema(model, data, contrasts)
@@ -139,21 +146,28 @@ struct LMM{T <: AbstractFloat, W <: Union{LMMWts, Nothing}} <: MetidaModel
                 wts = Tables.getcolumn(data, wts)
             end
             if wts isa AbstractVector
-                if length(lmmdata.yv) == length(wts)
-                    if any(x -> x <= zero(x), wts) error("Only cases with positive weights allowed!") end
-                    lmmwts = LMMWts(wts, covstr.vcovblock)
-                else
-                    @warn "wts count not equal observations count! wts not used."
-                    lmmwts = nothing
+                if length(wts) == norig && norig != length(lmmdata.yv)
+                    wts = wts[mask]
                 end
+                if length(lmmdata.yv) != length(wts)
+                    error("wts count ($(length(wts))) not equal observations count ($(length(lmmdata.yv))); " *
+                          "pass a column name, a vector aligned with the complete cases, " *
+                          "or the full-length vector - it is masked with the missing-data rows.")
+                end
+                if any(x -> x <= zero(x), wts) error("Only cases with positive weights allowed!") end
+                if any(!isfinite, wts) error("Weights must be finite!") end
+                lmmwts = LMMWts(wts, covstr.vcovblock)
             elseif wts isa AbstractMatrix
-                if length(lmmdata.yv) == LinearAlgebra.checksquare(wts)
-                    if any(x -> x <= zero(x), wts) error("Only positive values allowed!") end
-                    lmmwts = LMMWts(wts, covstr.vcovblock)
-                else
-                    @warn "wts count not equal observations count! wts not used."
-                    lmmwts = nothing
+                if size(wts, 1) == norig && norig != length(lmmdata.yv)
+                    wts = wts[mask, mask]
                 end
+                if length(lmmdata.yv) != LinearAlgebra.checksquare(wts)
+                    error("wts size ($(size(wts))) not equal observations count ($(length(lmmdata.yv))); " *
+                          "pass a matrix aligned with the complete cases or the full-size matrix.")
+                end
+                if any(x -> x <= zero(x), wts) error("Only positive values allowed!") end
+                if any(!isfinite, wts) error("Weights must be finite!") end
+                lmmwts = LMMWts(wts, covstr.vcovblock)
             end
         end
 

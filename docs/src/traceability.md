@@ -76,16 +76,16 @@ Exported names, by area. Non-exported names that the tests use
 
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
-| `@covstr` | `test`×45, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
-| `@formula` | `test`×44, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `@covstr` | `test`×46, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `@formula` | `test`×45, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
 | `@lmmformula` | `test`×4 | - | - |
 | `AbstractCovarianceType` | `test`×2\* | - | - |
 | `AbstractCovmatMethod` | - | - | - |
 | `CovarianceType` | `test`×2 | - | - |
-| `LMM` | `test`×44, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `LMM` | `test`×45, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
 | `MetidaModel` | - | - | - |
 | `RawCoding` | `test`\* | - | - |
-| `VarEffect` | `test`×45, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
+| `VarEffect` | `test`×46, `acov`×6, `newstr`×6, `regr`×16 | `val-mm`\*, `val-be`\*, `val-spss`\* | - |
 
 ### Fitting
 
@@ -129,12 +129,14 @@ Exported names, by area. Non-exported names that the tests use
 | `crossmodelmatrix` | `test` | - | - |
 | `dof` | `test`, `acov`, `newstr`×2, `regr` | - | - |
 | `dof_residual` | `test`×2 | - | - |
-| `isfitted` | `test`×4, `newstr`×4, `regr`×2 | `val-spss`\* | - |
+| `isfitted` | `test`×4, `newstr`×4, `regr`×3 | `val-spss`\* | - |
 | `islinear` | `test` | - | - |
 | `modelmatrix` | `test`×2, `regr`×2 | `val-spss`\* | - |
 | `nblocks` | `test`×3, `newstr`×2, `regr` | - | - |
 | `nobs` | `test`×5, `newstr`, `regr`×4 | - | - |
+| `predict` | `test`×2 | - | - |
 | `rankx` | `test`×5, `regr`×8 | `val-spss`\* | - |
+| `residuals` | `test`×2 | - | - |
 | `response` | `test` | - | - |
 | `responsename` | `test` | - | - |
 
@@ -142,8 +144,10 @@ Exported names, by area. Non-exported names that the tests use
 
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
-| `gmatrix` | `test` | - | - |
-| `raneff` | `test`×5, `newstr` | - | - |
+| `g_shrinkage` | `test`×2 | - | - |
+| `gmatrix` | `test`×2 | - | - |
+| `raneff` | `test`×7, `newstr` | - | - |
+| `raneff_table` | `test`×3 | - | - |
 | `rmatrix` | `test`, `acov`×2, `newstr`×3, `regr` | - | - |
 | `vmatrix!` | `test`\* | - | - |
 
@@ -170,7 +174,11 @@ Exported names, by area. Non-exported names that the tests use
 
 | Name | Functional | Validation | Reference |
 |---|---|---|---|
+| `calibrated_bootstrap` | - | - | - |
 | `dof_kr` | `test` | `val-spss`\* | - |
+| `impute` | - | - | - |
+| `indirect_bootstrap` | - | - | - |
+| `pool` | - | - | - |
 | `vcov_kr` | `test` | `val-spss`\* | - |
 
 ## Covariance structures
@@ -181,8 +189,8 @@ was compared with the reference in that section.
 
 | Structure | Side | Functional | Validation | Reference |
 |---|---|---|---|---|
-| `SI` | random, repeated | `test`×9, `acov`×2, `regr`×2 | `val-mm`, `val-be`, `val-spss`\* | MixedModels.jl, IBM SPSS, Schütz et al. 2020 |
-| `DIAG` | random, repeated | `test`×23, `acov`×5, `newstr`, `regr`×12 | `val-be`, `val-spss` §1–6,8 | IBM SPSS, Schütz et al. 2020 |
+| `SI` | random, repeated | `test`×10, `acov`×2, `regr`×2 | `val-mm`, `val-be`, `val-spss`\* | MixedModels.jl, IBM SPSS, Schütz et al. 2020 |
+| `DIAG` | random, repeated | `test`×24, `acov`×5, `newstr`, `regr`×12 | `val-be`, `val-spss` §1–6,8 | IBM SPSS, Schütz et al. 2020 |
 | `CS` | random, repeated | `test`×4, `acov`×2, `newstr`×2 | `val-mm`\* | - |
 | `CSH` | random, repeated | `test`×17, `acov`×3, `newstr`×3, `regr`×7 | `val-mm`\*, `val-be`, `val-spss` §1–5 | IBM SPSS, Schütz et al. 2020 |
 | `AR` | random, repeated | `test`×5, `acov`×5, `newstr` | `val-spss` §1–4 | IBM SPSS |
@@ -248,7 +256,7 @@ still have been set on the model that section compares.
 | `x_tol` | `fit!` | - | - |
 | `f_tol` | `fit!` | - | - |
 | `hes` | `fit!` | `test`×2, `newstr`×4, `regr`×3 | - |
-| `init` | `fit!` | `test`×3 | - |
+| `init` | `fit!` | `test`×4 | - |
 | `io` | `fit!` | `test`×16, `acov`×2, `newstr`×3, `regr`×10 | - |
 | `time_limit` | `fit!` | - | - |
 | `iterations` | `fit!` | `regr` | - |
@@ -256,8 +264,8 @@ still have been set on the model that section compares.
 | `optmethod` | `fit!` | `test`×2 | - |
 | `rhotol` | `fit!` | `acov` | - |
 | `singtol` | `fit!` | - | - |
-| `maxthreads` | `fit!` | `test`×3, `newstr`, `regr`×3 | - |
-| `random` | `LMM` | `test`×36, `acov`, `newstr`, `regr`×15 | - |
+| `maxthreads` | `fit!` | `test`×4, `newstr`, `regr`×3 | - |
+| `random` | `LMM` | `test`×37, `acov`, `newstr`, `regr`×15 | - |
 | `repeated` | `LMM` | `test`×28, `acov`×6, `newstr`×6, `regr`×6 | - |
 | `wts` | `LMM` | `test`, `newstr`, `regr` | - |
 | `contrasts` | `typeiii`, `lcontrast` | `regr`×3 | `val-spss` §4,5 |
@@ -267,8 +275,17 @@ still have been set on the model that section compares.
 | `n` | `bootstrap` | `test`×2, `regr`×3 | - |
 | `double` | `bootstrap` | `test`, `regr` | - |
 | `rng` | `bootstrap` | `test`×2, `regr`×3 | - |
+| `outer` | `calibrated_bootstrap` | - | - |
+| `inner` | `calibrated_bootstrap` | - | - |
+| `maxiter` | `indirect_bootstrap` | - | - |
+| `rtol` | `indirect_bootstrap` | - | - |
+| `method` | `impute` | - | - |
+| `burnin` | `impute` | - | - |
+| `maxit` | `impute` | - | - |
+| `thin` | `impute` | - | - |
+| `predictors` | `impute` | - | - |
 
-With no coverage at all: `solver`, `aifmax`, `g_tol`, `x_tol`, `f_tol`, `time_limit`, `singtol`.
+With no coverage at all: `solver`, `aifmax`, `g_tol`, `x_tol`, `f_tol`, `time_limit`, `singtol`, `outer`, `inner`, `maxiter`, `rtol`, `method`, `burnin`, `maxit`, `thin`, `predictors`.
 `solver` needs MetidaNLopt.jl or MetidaCu.jl, which are separate packages and
 not in this test environment. The rest of the uncovered list are optimizer
 controls: nothing asserts what changing a tolerance or an iteration limit does
@@ -298,10 +315,11 @@ them carries the comparison.
 | Contrasts and estimable fn. | `contrast`, `lcontrast`, `estimate` | `test`×6, `regr`×6 | `val-spss`\* | - |
 | Least-squares means (§8) | `lsmeans`, `emmeans` | `test`, `regr`×3 | `val-spss` §8 | IBM SPSS |
 | Information criteria | `aic`, `bic`, `aicc`, `caic` | `test`, `newstr`, `regr` | - | - |
-| G matrix | `gmatrix` | `test` | - | - |
+| G matrix | `gmatrix` | `test`×2 | - | - |
 | R matrix | `rmatrix` | `test`, `acov`×2, `newstr`×3, `regr` | - | - |
 | V matrix | `vmatrix`, `vmatrix!` | `test`×2, `newstr` | `val-spss`\* | - |
-| Random effects (BLUP) | `raneff` | `test`×5, `newstr` | - | - |
+| Random effects (BLUP) | `raneff`, `raneff_table`, `g_shrinkage` | `test`×7, `newstr` | - | - |
+| Predictions and residuals | `predict`, `residuals` | `test`×2 | - | - |
 | Model dimensions | `nobs`, `dof`, `dof_residual`, `rankx`, `nblocks`, `thetalength` | `test`×10, `acov`×4, `newstr`×6, `regr`×11 | `val-spss` §2 | IBM SPSS |
 | Simulation and bootstrap | `bootstrap`, `rand`, `rand!` | `test`×4, `newstr`, `regr`×7 | - | - |
 | Multiple imputation | `MILMM`, `milmm`, `miboot` | `test` | - | - |
@@ -355,7 +373,7 @@ Only assertions listed below remain open.
 | `ftdf2` | `test`×5 | - | - |
 | `ftdf3` | `test`×14, `acov`×5, `newstr`×2, `regr` | - | - |
 | `rep_missing` | `test` | - | - |
-| `sleepstudy` | `test` | `val-mm`, `val-spss` §1–4 | MixedModels.jl, IBM SPSS |
+| `sleepstudy` | `test`×2 | `val-mm`, `val-spss` §1–4 | MixedModels.jl, IBM SPSS |
 | `spatdf` | `test` | - | - |
 
 ## Not compared with an external reference
@@ -363,11 +381,11 @@ Only assertions listed below remain open.
 Complement of the tables above, derived the same way: nothing in a
 validation file compares these with an outside value.
 
-**Names.** `@covstr`, `@formula`, `@lmmformula`, `AbstractCovarianceType`, `AbstractCovmatMethod`, `CovarianceType`, `LMM`, `MetidaModel`, `RawCoding`, `VarEffect`, `aic`, `aicc`, `bic`, `bootstrap`, `caic`, `coef`, `coefnames`, `coeftable`, `confint`, `contrast`, `crossmodelmatrix`, `dof`, `dof_contain`, `dof_kr`, `dof_residual`, `estimate`, `fit`, `fit!`, `getlog`, `gmatrix`, `isfitted`, `islinear`, `lcontrast`, `loglikelihood`, `logml`, `logreml`, `m2logml`, `modelmatrix`, `nblocks`, `nobs`, `rand`, `rand!`, `raneff`, `rankx`, `response`, `responsename`, `rmatrix`, `vcov`, `vcov_kr`, `vmatrix!`
+**Names.** `@covstr`, `@formula`, `@lmmformula`, `AbstractCovarianceType`, `AbstractCovmatMethod`, `CovarianceType`, `LMM`, `MetidaModel`, `RawCoding`, `VarEffect`, `aic`, `aicc`, `bic`, `bootstrap`, `caic`, `calibrated_bootstrap`, `coef`, `coefnames`, `coeftable`, `confint`, `contrast`, `crossmodelmatrix`, `dof`, `dof_contain`, `dof_kr`, `dof_residual`, `estimate`, `fit`, `fit!`, `g_shrinkage`, `getlog`, `gmatrix`, `impute`, `indirect_bootstrap`, `isfitted`, `islinear`, `lcontrast`, `loglikelihood`, `logml`, `logreml`, `m2logml`, `modelmatrix`, `nblocks`, `nobs`, `pool`, `predict`, `rand`, `rand!`, `raneff`, `raneff_table`, `rankx`, `residuals`, `response`, `responsename`, `rmatrix`, `vcov`, `vcov_kr`, `vmatrix!`
 
 **Structures.** `SI`, `CS`, `ARH`, `ARMA`, `TOEPP`, `TOEPHP`, `ACOV`, `BAND`, `SWC`, `SPEXP`, `SPPOW`, `SPGAU`, `SPEXPD`, `SPPOWD`, `SPGAUD`
 
-**Quantities.** log ML and -2logML; Fixed effects β; Confidence interval for β; Containment DF; Contrasts and estimable fn.; Information criteria; G matrix; R matrix; V matrix; Random effects (BLUP); Simulation and bootstrap; Multiple imputation
+**Quantities.** log ML and -2logML; Fixed effects β; Confidence interval for β; Containment DF; Contrasts and estimable fn.; Information criteria; G matrix; R matrix; V matrix; Random effects (BLUP); Predictions and residuals; Simulation and bootstrap; Multiple imputation
 
 ### What that list means
 
