@@ -225,6 +225,10 @@ Use it for a hypothesis that is not one of the terms of the formula;
 [`typeiii`](@ref) covers the terms, and [`lcontrast`](@ref) returns the `L` it
 uses for each of them.
 
+On a model of deficient rank each row of `l` is checked for estimability
+against the row space of `X`; a non-estimable row raises `ArgumentError`
+because `L β` would depend on the dropped basis columns.
+
 # Example
 
 ```julia
@@ -238,6 +242,7 @@ contrast(lmm, [0.5 0.5 -0.5 -0.5]; name = "AB vs CD")
 function contrast(lmm, l::AbstractMatrix; name::String = "Contrast", ddf = :satter)
     if !isfitted(lmm) error("Model not fitted!") end
     if coefn(lmm) != size(l, 2) error("size(l, 2) = $(size(l, 2)) not equal number of fixed effect coefficients = $(coefn(lmm))!") end
+    check_contrast_estimable(lmm, l)
     ndf = rank(l)
     if isa(ddf, Symbol)
         if ddf == :kr

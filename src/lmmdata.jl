@@ -41,16 +41,16 @@ struct LMMWts{T}
         new{T}(sqrtwts)
     end
     function LMMWts(wts::AbstractVector{T}, vcovblock) where T
-        sqrtwts = Vector{Vector{T}}(undef, length(vcovblock))
+        sqrtwts = Vector{Vector{float(T)}}(undef, length(vcovblock))
         for i in eachindex(vcovblock)
-            sqrtwts[i] = @. inv(sqrt($(view(wts, vcovblock[i]))))
+            sqrtwts[i] = @. inv(sqrt(float($(view(wts, vcovblock[i])))))
         end
         LMMWts(sqrtwts)
     end
     function LMMWts(wts::AbstractMatrix{T}, vcovblock) where T
-        sqrtwts = Vector{Matrix{T}}(undef, length(vcovblock))
+        sqrtwts = Vector{Matrix{float(T)}}(undef, length(vcovblock))
         for i in eachindex(vcovblock)
-            sqrtwts[i] = wts[vcovblock[i], vcovblock[i]]
+            sqrtwts[i] = float.(wts[vcovblock[i], vcovblock[i]])
         end
         LMMWts(sqrtwts)
     end

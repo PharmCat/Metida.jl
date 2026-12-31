@@ -58,6 +58,7 @@ const ACCEPT_ATOL = 1.0E-6
 # исчезновение ничем себя не выдаёт.
 const ACC_REQUIRED = ["API-JOURNAL", "PKG-TEST", "VAL-INIT", "VAL-MM", "VAL-BE",
                       "VAL-SPSS", "CONCLUSION"]
+const ACC_COUNT_EXEMPT = Set(["PKG-TEST", "CONCLUSION"])
 
 ################################################################################
 #                                  запись
@@ -697,6 +698,57 @@ end
 своей песочнице, и её состояние до вызывающего процесса не доходит — а вердикт
 должен проверяться снаружи, потому что внутри чанка исключение проглатывается.
 """
+function _acc_schema_error(a, j, meta)
+    required_meta = Set(["git_sha", "git_dirty", "julia", "project", "docs_project", "dependencies", "unix_time"])
+    Set(_s.(meta.key)) == required_meta || return "run metadata schema mismatch"
+    gitsha = _s(meta.value[findfirst(==("git_sha"), meta.key)])
+    occursin(r"^[0-9a-f]{40}$", gitsha) || return "invalid or missing git SHA"
+    _s(meta.value[findfirst(==("git_dirty"), meta.key)]) in ("true", "false") ||
+        return "invalid git dirty flag"
+    isempty(strip(_s(meta.value[findfirst(==("julia"), meta.key)]))) && return "missing Julia version"
+    _s(meta.value[findfirst(==("project"), meta.key)]) == ValidationPaths.PROJECT_ROOT ||
+        return "acceptance files come from a different project root"
+    _s(meta.value[findfirst(==("docs_project"), meta.key)]) == ValidationPaths.DOCS_ROOT ||
+        return "acceptance files come from a different docs project"
+    _s(meta.value[findfirst(==("dependencies"), meta.key)]) == "unavailable" &&
+        return "dependency provenance unavailable"
+    timevalue = try
+        parse(Float64, _s(meta.value[findfirst(==("unix_time"), meta.key)]))
+    catch
+        NaN
+    end
+    isfinite(timevalue) || return "invalid run timestamp"
+    for name in [:scenario, :kind, :quantity, :variant, :what, :status]
+        name in propertynames(a) || return "acceptance TSV lacks $name"
+    end
+    for name in [:section, :status]
+        name in propertynames(j) || return "API journal lacks $name"
+    end
+    allowed = Set(["PASS", "FAIL", "SKIP", "ERROR"])
+    all(x -> _s(x) in allowed, a.status) || return "unknown acceptance status"
+    all(x -> _s(x) in ("comparison", "outcome"), a.kind) || return "unknown acceptance record kind"
+    seen = Set(_s.(a.scenario))
+    all(x -> x in ACC_REQUIRED, seen) || return "unexpected scenario in acceptance TSV"
+    seen == Set(ACC_REQUIRED) || return "required scenarios missing: $(join(setdiff(ACC_REQUIRED, seen), ", "))"
+    tuples = [Tuple(r) for r in eachrow(select(a, :scenario, :kind, :quantity, :variant, :what))]
+    length(unique(tuples)) == length(tuples) || return "duplicate acceptance records"
+    any(x -> _s(x) == "SKIP", a.status) && return "SKIP is not admissible for required evidence"
+    for r in eachrow(a)
+        field = _s(r.kind) == "comparison" ? r.quantity : r.what
+        isempty(strip(_s(field))) && return "empty $(_s(r.kind)) acceptance record"
+    end
+    for scenario in ACC_REQUIRED
+        scenario in ACC_COUNT_EXEMPT && continue
+        rows = filter(r -> _s(r.scenario) == scenario, eachrow(a))
+        substantive = any(r -> _s(r.kind) == "comparison" ||
+            occursin(r"[1-9][0-9]* passed", _s(r.what)), rows)
+        substantive || return "no substantive assertions in $scenario"
+    end
+    nrow(j) > 0 || return "API journal is empty"
+    all(x -> _s(x) == "pass", j.status) || return "non-pass status in API journal"
+    return nothing
+end
+
 function acceptance_verdict_from_files(;
         acc = outpath("validation_acceptance.tsv"),
         log = outpath("testlog.csv"))
@@ -704,9 +756,14 @@ function acceptance_verdict_from_files(;
         "acceptance log: $(acc) is missing, so no chapter reported.")
     isfile(log) || return (false, "VERDICT: NOT ACCEPTED. The API check journal " *
         "$(log) is missing: the test suite did not run.")
+    meta_path = joinpath(dirname(acc), "run-metadata.tsv")
+    isfile(meta_path) || return (false, "VERDICT: NOT ACCEPTED. Run metadata missing: $meta_path")
     a = CSV.read(acc, DataFrame; delim = '\t')
     j = CSV.read(log, DataFrame)
-    abad = count(i -> _s(a.status[i]) == "FAIL", 1:nrow(a))
+    meta = CSV.read(meta_path, DataFrame; delim = '\t')
+    schema_error = _acc_schema_error(a, j, meta)
+    schema_error === nothing || return (false, "VERDICT: NOT ACCEPTED. $schema_error")
+    abad = count(i -> _s(a.status[i]) != "PASS", 1:nrow(a))
     jbad = count(i -> _s(j.status[i]) != "pass", 1:nrow(j))
     seen = Set(_s.(a.scenario))
     miss = [s for s in ACC_REQUIRED if !(s in seen)]

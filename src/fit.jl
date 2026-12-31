@@ -33,9 +33,10 @@ Fit LMM model with [`@lmmformula`](@ref).
 Keywords see [`fit!`](@ref)
 """
 function fit(::Type{T}, f::LMMformula, data;
-    contrasts=Dict{Symbol,Any}(),  
+    contrasts=Dict{Symbol,Any}(),
+    wts::Union{Nothing, AbstractVector, AbstractMatrix, AbstractString, Symbol} = nothing,
     kwargs...) where T <: LMM
-    lmm = LMM(f, data, contrasts = contrasts)
+    lmm = LMM(f, data, contrasts = contrasts, wts = wts)
     fit!(lmm; kwargs...)
 end
 
@@ -106,6 +107,16 @@ function fit!(lmm::LMM{T}; kwargs...) where T
     :singtol ∈ kwkeys ? singtol = kwargs[:singtol] : singtol = 1e-8
     :maxthreads ∈ kwkeys ? maxthreads = kwargs[:maxthreads] : maxthreads = min(num_cores(), Threads.nthreads())
 
+    if solver == :default
+        unknownkw = setdiff(kwkeys, (:solver, :verbose, :varlinkf, :rholinkf, :aifirst, :aifmax,
+            :g_tol, :x_tol, :f_tol, :hes, :init, :io, :time_limit, :iterations, :refitinit,
+            :optmethod, :rhotol, :singtol, :maxthreads))
+        if length(unknownkw) > 0
+            throw(ArgumentError("Unknown keyword argument(s): " *
+                join(string.(collect(unknownkw)), ", ") * ". Pass supported backend options explicitly."))
+        end
+    end
+
      # Set verbose mode
     if verbose == :auto
         verbose = 1
@@ -131,6 +142,11 @@ function fit!(lmm::LMM{T}; kwargs...) where T
     end
 
     lmm.result.fit = false
+    lmm.result.converged = false
+    # Dependent caches are valid only for the state that produced them:
+    # drop the Hessian before every new optimization (grc is kept only
+    # when the previous branch can verify it, and is dropped below if θ moves).
+    lmm.result.h = nothing
     # Use default solver (Optim.jl with Newton)
     solver == :default || return fit_nlopt!(lmm; kwargs...)
     # Optimization method
@@ -160,7 +176,10 @@ function fit!(lmm::LMM{T}; kwargs...) where T
             error("init length $(length(init)) != θ length $(length(θ))")
         end
     else
-        initθ = sqrt(initvar(lmm.data.yv, lmm.data.xv)[1])/(length(lmm.covstr.random)+1)
+        # OLS starting variance on the retained (full-rank) basis: the full
+        # model matrix can be rank-deficient and its R factor is not invertible.
+        initX = lmm.rankx == coefn(lmm) ? lmm.data.xv : lmm.data.xv[:, lmm.pivotvec]
+        initθ = sqrt(initvar(lmm.data.yv, initX)[1])/(length(lmm.covstr.random)+1)
             if any(isnan, initθ) error("Some initial values is NaN, check your data not include NaN values.") end
         for i = 1:length(θ)
             if lmm.covstr.ct[i] == :var
@@ -236,8 +255,9 @@ function fit!(lmm::LMM{T}; kwargs...) where T
     if !noerrors
         lmmlog!(io, lmm, verbose, LMMLogMsg(:ERROR, "The last optimization step wasn't accurate. Results can be wrong!"))
     end
-        # Fit true
-    if !isnan(lmm.result.reml) && !isinf(lmm.result.reml) && rank(iC) == size(iC, 1)
+        # Fit true only when the final REML evaluation itself was accurate:
+        # noerrors == false means the last sweep reported numerical errors.
+    if !isnan(lmm.result.reml) && !isinf(lmm.result.reml) && rank(iC) == size(iC, 1) && noerrors
         # Variance-covariance matrix of β
         copyto!(lmm.result.c, inv(iC))
         # SE
@@ -259,6 +279,14 @@ function fit!(lmm::LMM{T}; kwargs...) where T
         end
     else
         lmmlog!(io, lmm, verbose, LMMLogMsg(:ERROR, "REML not estimated or final iteration completed with errors."))
+    end
+
+    # The optimizer's own convergence flag is advisory for the point estimates
+    # (fit above reflects estimate availability), but bootstrap replicate
+    # screening relies on it via check_lmm!.
+    lmm.result.converged = Optim.converged(lmm.result.optim)
+    if lmm.result.fit && !lmm.result.converged
+        lmmlog!(io, lmm, verbose, LMMLogMsg(:WARN, "Optimizer convergence criteria were not met; estimates are available but the fit is not confirmed converged."))
     end
 
     # Check correlation parameters for boundary estimates. The link functions map

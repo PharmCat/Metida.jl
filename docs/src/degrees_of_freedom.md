@@ -44,20 +44,26 @@ sanity bound and as an explicitly requested alternative, not as an automatic fal
 
 ## 3. Containment
 
-`dof_contain(lmm, i)` reproduces the containment rule of `PROC MIXED`. For
-coefficient ``i``:
+!!! warning "Experimental - PROC MIXED parity not established"
+    `dof_contain` uses syntactic containment and the random effect's rank
+    contribution, as described below. Its behavior has regression coverage, but
+    it has **not** been compared externally with `PROC MIXED` `DDFM=CONTAIN`
+    using identical `RANDOM`/`SUBJECT` specifications. Interaction terms and
+    multiple random effects therefore still require an external check; do not
+    claim that `ddf = :contain` certifies reproduction of a published SAS analysis.
+
+For coefficient ``i``:
 
 1. Find the model term ``T`` that coefficient ``i`` belongs to
    (`lmm.modstr.assign[i]`), and its set of variables
    ``\mathcal{V}(T)`` = `StatsModels.termvars`.
-2. For every random effect ``r`` whose own variables intersect ``\mathcal{V}(T)``,
-   compute
+2. For every random effect ``r`` that syntactically contains ``T`` (all variables of ``T`` occur in the random effect), compute the **rank contribution**
 ```math
-\mathrm{rank}\!\left(\big[\,X \;\; Z_r\,\big]\right)
+\operatorname{rank}\!\left(\big[\,X \;\; Z_r\,\big]\right) - \operatorname{rank}(X),
 ```
    where ``Z_r`` is the **full** design matrix of that random effect - the
    Kronecker expansion over all its subjects, of size ``N \times (q_r \cdot n_r)``.
-3. Return the minimum over those ranks. If no random effect contains the term,
+3. Return the minimum over those contributions. If no random effect contains the term,
    return ``N - \mathrm{rank}([X\;Z])`` with ``Z`` the concatenation of all
    ``Z_r``.
 
@@ -332,10 +338,12 @@ covariance structure and to the imbalance of the design. At an estimated
 correlation boundary it deliberately returns `NaN`; this is not a license to
 substitute another DDF method silently.
 
-**`:contain`** is worth using when reproducing a published `PROC MIXED` analysis
-that specified `DDFM=CONTAIN`, or when ``\hat\theta`` sits on a boundary and the
-Satterthwaite machinery returns `NaN`. It ignores ``\hat\theta`` entirely, which is
-both its robustness and its weakness.
+**`:contain`** is worth using when ``\hat\theta`` sits on a boundary and the
+Satterthwaite machinery returns `NaN`, or as a design-based integer reference.
+It ignores ``\hat\theta`` entirely, which is both its robustness and its
+weakness. It is an experimental containment-style rule whose external
+`PROC MIXED` `DDFM=CONTAIN` parity has not been established (see the warning in
+section 3), so it is not a certified drop-in substitute for a published SAS analysis.
 
 **`:residual`** is for balanced designs with a single variance component, and as an
 upper reference point.

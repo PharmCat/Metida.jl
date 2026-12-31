@@ -559,7 +559,7 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         @test_nowarn Metida.typeiii(l; ddf = :contain)
         # a model WITH random effects must be unaffected
         lr = _refmodel(); Metida.fit!(lr)
-        @test Metida.dof_contain(lr) == [8, 8, 8, 8, 8, 12]
+        @test Metida.dof_contain(lr) == [8, 8, 8, 8, 8, 6]
     end
 
     # --------------------------------------------------------------- rmat! --
@@ -786,6 +786,7 @@ _srcfiles() = filter(f -> endswith(f, ".jl"), readdir(_SRCDIR))
         io = IOBuffer()
         Metida.fit!(lmm; iterations = 0, hes = false, verbose = 1, io = io)
         @test Metida.reml_sweep_β(lmm, lmm.dv, Metida.theta(lmm))[5] == false
+        @test !Metida.isfitted(lmm)
         @test count(m -> m.type == :ERROR && m.msg == message, Metida.getlog(lmm)) == 1
         @test isempty(String(take!(io)))
 
@@ -1252,10 +1253,11 @@ end
         @test lmm.result.beta == original_beta
         @test lmm.result.theta == original_theta
 
-        data = (var = zeros(Float64, 20), subject = repeat(string.(1:5), inner = 4))
+        data = (var = 1e-6 .* randn(StableRNG(100), 20), subject = repeat(string.(1:5), inner = 4))
         boundary_lmm = Metida.LMM(@formula(var ~ 1), data;
             random = Metida.VarEffect(Metida.@covstr(1 | subject), Metida.SI))
         Metida.fit!(boundary_lmm; hes = false)
+        @test Metida.isfitted(boundary_lmm)
         @test Metida._covariance_boundary(boundary_lmm)
         cb = calibrated_bootstrap(boundary_lmm; outer = 2, inner = 2, verbose = false)
         @test all(==(:boundary), cb.status)
@@ -1359,6 +1361,271 @@ end
         @test categorical_result.status in (:ok, :not_converged)
         @test all(isfinite, categorical_result.lmm[1].data.yv)
         @test all(isfitted, categorical_result.lmm)
+    end
+
+    @testset "    conditional Gaussian mean and covariance (M01)" begin
+        for (corr, expected_mean) in [(0.5, 1.5), (-0.5, -1.5), (0.0, 0.0)]
+            mx = [1.0 corr; corr 1.0]
+            dist = Metida.mvconddist(mx, [1, 2], [1], [0.0], zeros(2, 1), [NaN, 3.0])
+            @test mean(dist)[1] ≈ expected_mean atol = 1e-10
+            @test cov(dist)[1, 1] ≈ 1 - corr^2 atol = 1e-10
+        end
+        # Reordering: missing and observed positions cannot change the answer.
+        mx = [1.0 0.5; 0.5 1.0]
+        reordered = Metida.mvconddist(mx, [2, 1], [2], [0.0], zeros(2, 1), [3.0, NaN])
+        @test mean(reordered)[1] ≈ 1.5 atol = 1e-10
+        @test cov(reordered)[1, 1] ≈ 0.75 atol = 1e-10
+        # Entire missing block: marginal draw, not a failed conditional solve.
+        marginal = Metida.mvconddist(mx, [1, 2], [1, 2], [0.0], zeros(2, 1), [NaN, NaN])
+        @test all(isfinite, mean(marginal)) && all(isfinite, cov(marginal))
+    end
+
+    @testset "    fit with @lmmformula keeps wts (M02)" begin
+        rng = StableRNG(42)
+        x = collect(1:24)
+        g = repeat(1:8, inner = 3)
+        y = 9 .+ 1.5 .* x .+ randn(rng, 24)
+        D = (y = y, x = float.(x), g = g, w = [fill(1.0, 23); 0.01])
+        f = Metida.@lmmformula(y ~ x, random = 1 | g:SI)
+        lmmw = fit(LMM, f, D; wts = :w)
+        lmmr = fit!(Metida.LMM(f, D; wts = :w))
+        @test lmmw.wts !== nothing
+        @test coef(lmmw) ≈ coef(lmmr)
+        @test Metida.theta(lmmw) ≈ Metida.theta(lmmr)
+        @test stderror(lmmw) ≈ stderror(lmmr)
+        @test Metida.m2logreml(lmmw) ≈ Metida.m2logreml(lmmr)
+        lmm0 = fit(LMM, f, D)
+        @test lmm0.wts === nothing
+        @test !(coef(lmm0) ≈ coef(lmmw))
+        # Unknown kwargs are rejected instead of being silently dropped.
+        @test_throws ArgumentError fit!(Metida.LMM(f, D); not_a_keyword = 1)
+    end
+
+    @testset "    convergence is separated from estimate availability (M04)" begin
+        lmm = _refmodel()
+        Metida.fit!(lmm; iterations = 1)
+        @test isfitted(lmm)           # estimates are available...
+        @test lmm.result.converged == false  # ...but the optimizer did not confirm convergence
+        # Bootstrap replicate screening must exclude non-converged fits.
+        rml = Int[]
+        log = Metida.LMMLogMsg[]
+        @test Metida.check_lmm!(rml, log, lmm, 1) == false
+        @test rml == [1]
+        Metida.fit!(lmm)
+        @test lmm.result.converged == true
+        empty!(rml)
+        @test Metida.check_lmm!(rml, log, lmm, 1) == true
+        @test isempty(rml)
+    end
+
+    @testset "    refit invalidates the Hessian cache (M05)" begin
+        lmm = _refmodel()
+        Metida.fit!(lmm)
+        @test lmm.result.h !== nothing
+        Metida.fit!(lmm; hes = false)
+        @test lmm.result.h === nothing
+        Metida.fit!(lmm; hes = true)
+        @test lmm.result.h !== nothing
+        # hes = false after a completed fit: lazy DF must recompute the Hessian
+        # and match the DF of an equivalent fresh fit with hes = true.
+        lmm1 = _refmodel()
+        Metida.fit!(lmm1)
+        lmm2 = _refmodel()
+        Metida.fit!(lmm2; init = Metida.theta(lmm1), hes = false)
+        @test lmm2.result.h === nothing
+        @test Metida.dof_satter(lmm2) ≈ Metida.dof_satter(lmm1) atol = 1E-6
+    end
+
+    @testset "    external wts are masked with missing-data rows (M06)" begin
+        rng = StableRNG(43)
+        x = collect(1:24)
+        g = repeat(1:8, inner = 3)
+        y = 9 .+ 1.5 .* x .+ randn(rng, 24)
+        ym = Vector{Union{Missing, Float64}}(copy(y))
+        ym[5] = missing
+        Dm = (y = ym, x = float.(x), g = g, w = [fill(1.0, 23); 0.01])
+        f = Metida.@lmmformula(y ~ x, random = 1 | g:SI)
+        lcol = Metida.LMM(f, Dm; wts = :w)
+        Metida.fit!(lcol)
+        # Full-length external vector: the missing-data row mask is applied to it.
+        lvec = Metida.LMM(f, Dm; wts = Dm.w)
+        Metida.fit!(lvec)
+        @test coef(lvec) ≈ coef(lcol)
+        @test Metida.theta(lvec) ≈ Metida.theta(lcol)
+        @test Metida.m2logreml(lvec) ≈ Metida.m2logreml(lcol)
+        # Complete-case aligned vector gives the same fit.
+        lcc = Metida.LMM(f, Dm; wts = Dm.w[.!ismissing.(ym)])
+        Metida.fit!(lcc)
+        @test coef(lcc) ≈ coef(lcol)
+        # The same row mask is applied to both axes of a weight matrix.
+        wm = Symmetric(Matrix(Diagonal(inv.(Dm.w))))
+        lmat = Metida.LMM(f, Dm; wts = wm)
+        Metida.fit!(lmat)
+        @test coef(lmat) ≈ coef(lcol)
+        @test_throws ErrorException Metida.LMM(f, Dm; wts = ones(22))
+        @test_throws ErrorException Metida.LMM(f, Dm; wts = ones(22, 22))
+        # Integer weights are converted to a floating type (InexactError before).
+        Di = (y = y, x = float.(x), g = g)
+        li = Metida.LMM(f, Di; wts = fill(2, 24))
+        Metida.fit!(li)
+        @test Metida.isfitted(li)
+    end
+
+    @testset "    rank-deficient X still gets a starting variance (M07)" begin
+        rng = StableRNG(44)
+        x = rand(rng, 20)
+        z = copy(x)                 # exact collinearity
+        y = 1 .+ 2 .* x .+ randn(rng, 20)
+        g = repeat(1:5, 4)
+        lmm = Metida.LMM(@formula(y ~ x + z), (y = y, x = x, z = z, g = g);
+            random = Metida.VarEffect(Metida.@covstr(1 | g), Metida.SI))
+        @test lmm.rankx == 2
+        initX = lmm.data.xv[:, lmm.pivotvec]
+        v0, b0 = Metida.initvar(y, initX)
+        @test b0 ≈ (initX \ y)
+        @test v0 ≈ dot(y - initX * b0, y - initX * b0) / (length(y) - size(initX, 2))
+        Metida.fit!(lmm)            # previously LAPACKException from inv of a singular R
+        @test Metida.isfitted(lmm)
+        # Null column: another way to lose rank before any rounding.
+        lmm0 = Metida.LMM(@formula(y ~ x + zn), (y = y, x = x, zn = zeros(20), g = g);
+            random = Metida.VarEffect(Metida.@covstr(1 | g), Metida.SI))
+        @test lmm0.rankx == 2
+        Metida.fit!(lmm0)
+        @test Metida.isfitted(lmm0)
+        # Scale/permute the duplicated predictor: the fit still identifies the signal.
+        lmm1 = Metida.LMM(@formula(y ~ zn1 + x), (y = y, x = x, zn1 = 3 .* z, g = g);
+            random = Metida.VarEffect(Metida.@covstr(1 | g), Metida.SI))
+        @test lmm1.rankx == 2
+        Metida.fit!(lmm1)
+        @test Metida.isfitted(lmm1)
+    end
+
+    @testset "    non-estimable contrast is rejected, estimable one is consistent (M08)" begin
+        rng = StableRNG(45)
+        x = rand(rng, 20)
+        z = copy(x)
+        y = 1 .+ 2 .* x .+ randn(rng, 20)
+        g = repeat(1:5, 4)
+        lmm = fit(LMM, Metida.@lmmformula(y ~ x + z,
+            random = 1 | g:SI),
+            (y = y, x = x, z = z, g = g))
+        @test lmm.rankx == 2
+        # Estimable: the sum of the two slopes is identified by the data.
+        ct = Metida.contrast(lmm, [0.0 1.0 1.0]; ddf = :satter)
+        @test isfinite(ct.f[1]) && isfinite(ct.pval[1])
+        # Non-estimable: its value depends on the dropped basis - rejected with diagnostics.
+        @test_throws ArgumentError Metida.contrast(lmm, [0.0 1.0 2.0]; ddf = :residual)
+        @test_throws ArgumentError Metida.contrast(lmm, [0.0 1.0 2.0]; ddf = :kr)
+        # Scale-aware estimability and joint rank: a non-estimable row cannot be
+        # hidden either by extreme scaling or inside a joint hypothesis.
+        for scale in (1e-6, 1e6)
+            scaled = Metida.contrast(lmm, scale .* [0.0 1.0 1.0]; ddf = :satter)
+            @test isfinite(scaled.f[1]) && isfinite(scaled.pval[1])
+            @test_throws ArgumentError Metida.contrast(lmm, scale .* [0.0 1.0 2.0]; ddf = :residual)
+        end
+        @test_throws ArgumentError Metida.contrast(lmm, [0.0 1.0 1.0; 0.0 1.0 2.0]; ddf = :residual)
+
+        # Kenward–Roger uses the same retained basis (M11): components build on
+        # lmm.dv rather than the full matrix, and dropped entries stay unavailable.
+        ctkr = Metida.contrast(lmm, [0.0 1.0 1.0]; ddf = :kr)
+        @test all(isfinite, ctkr.f) && all(isfinite, ctkr.df) && all(isfinite, ctkr.pval)
+        @test isfinite(Metida.dof_kr(lmm, 1))
+        vkr = Metida.vcov_kr(lmm)
+        @test size(vkr, 1) == Metida.coefn(lmm)
+        @test all(isnan, vkr[3, :]) && all(isnan, vkr[:, 3])
+
+        # Consistency between contrast() and estimate() for the same estimable row.
+        est = Metida.estimate(lmm, [0.0, 1.0, 1.0])
+        @test ct.df[1] ≈ est.df[1]
+        @test ct.f[1] ≈ est.t[1]^2 atol = 1e-10
+    end
+
+    @testset "    signed t in estimate and level validation (M15)" begin
+        lmm = _refmodel()
+        Metida.fit!(lmm)
+        l = zeros(Metida.coefn(lmm))
+        l[1] = -1                       # negative of the intercept: negative estimate
+        est = Metida.estimate(lmm, l)
+        @test sign(est.t[1]) == -1      # was stored as |t| before
+        @test est.pval[1] ≈ 2 * Metida.ccdf(Metida.TDist(est.df[1]), abs(est.t[1]))
+        # The confidence level must be a proper probability in every interface.
+        for badlevel in (-0.5, 0.0, 1.0, 1.5)
+            @test_throws ArgumentError Metida.estimate(lmm, l; level = badlevel)
+            @test_throws ArgumentError confint(lmm; level = badlevel)
+            @test_throws ArgumentError confint(lmm, 1; level = badlevel)
+            @test_throws ArgumentError confint(lmm; level = badlevel, ddf = :residual)
+        end
+        br = Metida.bootstrap(lmm; n = 3, double = false, verbose = false, rng = StableRNG(46))
+        @test_throws ArgumentError confint(br, 1; level = -0.5)
+        @test_throws ArgumentError Metida.lsmeans(lmm, [:sequence]; level = 1.2)
+    end
+
+    @testset "    AICc is unavailable outside its defined sample range (M14)" begin
+        function tiny_model(n)
+            data = (var = collect(1.0:n), treatment = repeat(["R", "T"], inner = cld(n, 2))[1:n],
+                subject = fill("s", n))
+            lmm = Metida.LMM(@formula(var ~ treatment), data;
+                repeated = Metida.VarEffect(Metida.@covstr(treatment | subject), Metida.DIAG))
+            Metida.fit!(lmm; io = IOBuffer())
+            return lmm
+        end
+        @test isnan(Metida.aicc(tiny_model(4)))  # n = d
+        @test isnan(Metida.aicc(tiny_model(5)))  # n = d + 1
+        @test isfinite(Metida.aicc(tiny_model(6))) # n = d + 2
+    end
+
+    @testset "    containment uses syntactic nesting and rank contribution (M17)" begin
+        data = (var = zeros(32), subject = repeat(1:8, inner = 4),
+            formulation = repeat(["R", "T"], inner = 2, outer = 8))
+        lmm = Metida.LMM(@formula(var ~ formulation), data;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        # rank([X Z]) = 16, rank(X) = 2, so the random effect contributes 14,
+        # not the full rank 16 that the old intersection rule returned.
+        @test Metida.dof_contain(lmm, 2) == 14
+        @test Metida.dof_contain_f(lmm, 2) == 14
+        @test Metida.dof_contain(lmm) == [16, 14]
+    end
+
+    @testset "    bootstrap confint center follows the metric (M03) and delrml keeps the object (M09)" begin
+        lmm = _refmodel()
+        Metida.fit!(lmm)
+        mkbr(; rml = Int[]) = Metida.BootstrapResult(lmm,
+            Metida.coefnames(lmm),
+            [10.0, 20.0], [0.5, 1.0], [2.0, 0.3],
+            [[9.9, 10.0, 10.1], [19.8, 20.0, 20.2]],
+            [[0.4, 0.5, 0.6], [0.8, 1.0, 1.2]],
+            [[1.9, 2.0, 2.1], [0.27, 0.3, 0.33]],
+            rml, [0, 0], Metida.LMMLogMsg[])
+        br = mkbr()
+        # :norm centers the interval at the point estimate of the selected metric:
+        # replicates [1.9, 2.0, 2.1] have sd 0.1, so a 95% Normal interval around 2.0.
+        @test all(confint(br, 1; method = :norm, metric = :theta) .≈ (1.8040035909557714, 2.1959964090442286))
+        @test all(confint(br, 1; method = :norm, metric = :sd)    .≈
+            (0.5 - quantile(Metida.Normal(), 0.975) * 0.1, 0.5 + quantile(Metida.Normal(), 0.975) * 0.1))
+        @test all(confint(br, 1; method = :norm, metric = :coef)  .≈ (9.804003590955771, 10.195996409044229))
+        # :bcnorm/:rbp use the same center (bias correction is zero for symmetric replicates).
+        @test all(confint(br, 1; method = :bcnorm, metric = :theta) .≈ (1.8040035909557714, 2.1959964090442286))
+        @test all(confint(br, 1; method = :rbp, metric = :theta)    .≈ (1.905, 2.095))
+        # :bp is quantile-based and was never centered on beta.
+        @test confint(br, 1; method = :bp, metric = :theta) ==
+            (quantile([1.9, 2.0, 2.1], 0.025), quantile([1.9, 2.0, 2.1], 0.975))
+        # theta with one coefficient (audit M03: BoundsError from indexing beta beyond its length).
+        br1 = Metida.BootstrapResult(lmm, ["a"], [10.0], [0.5], [2.0],
+            [[9.9, 10.0, 10.1]], [[0.4, 0.5, 0.6]], [[1.9, 2.0, 2.1]],
+            Int[], [0, 0], Metida.LMMLogMsg[])
+        @test all(confint(br1, 1; method = :norm, metric = :theta) .≈ (1.8040035909557714, 2.1959964090442286))
+        @test length(confint(br1; method = :norm, metric = :theta)) == 1
+        # :jn is disabled because its legacy acceleration is not subject-level BCa.
+        brd = Metida.BootstrapResult(lmm, ["a"], [10.0], [0.5], [2.0],
+            [[9.9, 10.0, 10.1]], [[0.4, 0.5, 0.6]], [[2.0, 2.0, 2.0]],
+            Int[], [0, 0], Metida.LMMLogMsg[])
+        @test_throws ArgumentError confint(brd, 1; method = :jn, metric = :theta)
+        # delrml excludes replicates via a copy: the stored vectors stay untouched (M09).
+        bre = mkbr(; rml = [1])
+        before = (copy(bre.tv[1]), copy(bre.bv[1]), copy(bre.vv[1]))
+        ci = confint(bre, 1; method = :bp, metric = :theta, delrml = true)
+        @test ci == (quantile([2.0, 2.1], 0.025), quantile([2.0, 2.1], 0.975))
+        @test bre.tv[1] == before[1] && bre.bv[1] == before[2] && bre.vv[1] == before[3]
     end
 
 end

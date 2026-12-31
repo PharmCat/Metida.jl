@@ -23,6 +23,7 @@ See also: [`dof_satter`](@ref), [`dof_contain`](@ref), [`dof_kr`](@ref), [`dof_r
 """
 function StatsBase.confint(lmm::LMM{T}; level::Real=0.95, ddf::Symbol = :satter) where T
     isfitted(lmm) || error("Model not fitted")
+    _checklevel(level)
     alpha = 1.0 - level
     if ddf == :satter
         ddfv = dof_satter(lmm)
@@ -55,6 +56,7 @@ Confidece interval for coefficient `i`.
 """
 function StatsBase.confint(lmm::LMM{T}, i::Int; level::Real=0.95, ddf::Symbol = :satter) where T
     isfitted(lmm) || error("Model not fitted")
+    _checklevel(level)
     if i < 1 || i > coefn(lmm)
         error("Wrong coef number")
     end
@@ -191,12 +193,16 @@ end
     StatsBase.aicc(lmm::LMM)
 
 Corrected Akaike Information Criterion.
+
+Returns `NaN` when the correction is not defined: `n ≤ 0` or `n - d - 1 ≤ 0`
+(`n` is the residual sample size, `d` the number of covariance parameters).
+Such values must be excluded from model ranking.
 """
 function StatsBase.aicc(lmm::LMM)
     l = loglikelihood(lmm)
     d = lmm.covstr.tl
     n = nobs(lmm) - lmm.rankx
-    n <= 0 && return NaN
+    n - d - 1 <= 0 && return NaN
     return -2l + (2d * n) / (n - d - 1.0)
 end
 

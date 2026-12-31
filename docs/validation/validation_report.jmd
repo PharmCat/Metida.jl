@@ -465,7 +465,12 @@ julia --project=docs \
 ```
 
 ```julia; echo = false
-display("text/latex", "\\scriptsize\n\\begin{landscape}\n" * read(outpath("traceability.tex"), String) * "\n\\end{landscape}"); nothing
+if get(ENV, "METIDA_VALIDATION_KIND", "md2pdf") == "md2pdf"
+    display("text/latex", "\\scriptsize\n\\begin{landscape}\n" * read(outpath("traceability.tex"), String) * "\n\\end{landscape}")
+else
+    display("text/markdown", read(outpath("traceability.md"), String))
+end
+nothing
 ```
 
 ## Validation environment
