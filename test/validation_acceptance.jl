@@ -13,9 +13,10 @@ include(joinpath(@__DIR__, "..", "docs", "validation", "acceptance.jl"))
 
 function write_test_metadata(dir)
     CSV.write(joinpath(dir, "run-metadata.tsv"),
-        DataFrame(key = ["git_sha", "git_dirty", "julia", "project", "dependencies", "unix_time"],
+        DataFrame(key = ["git_sha", "git_dirty", "julia", "project", "docs_project", "dependencies", "unix_time"],
             value = ["93f9205a2580b1791911067b38044351656656ba", "true", string(VERSION),
-                ValidationPaths.PROJECT_ROOT, "Metida=0.17.7;MetidaBase=0.16.0", string(time())]);
+                ValidationPaths.PROJECT_ROOT, ValidationPaths.DOCS_ROOT,
+                "Metida=0.17.7;MetidaBase=0.16.0", string(time())]);
         delim = '\t')
 end
 
@@ -212,12 +213,22 @@ end
     write_test_metadata(dir)
     CSV.write(acc, rows; delim = '\t')
     @test first(acceptance_verdict_from_files(; acc, log))
+    comparison = copy(rows)
+    comparison.kind[1] = "comparison"
+    comparison.quantity[1] = "reml"
+    comparison.what[1] = ""
+    CSV.write(acc, comparison; delim = '\t')
+    @test first(acceptance_verdict_from_files(; acc, log))
     for (label, mutate) in [
             ("all skip", a -> (a.status .= "SKIP")),
+            ("single skip", a -> (a.status[1] = "SKIP")),
             ("zero assertions", a -> (a.what .= "0 passed")),
+            ("single zero assertions", a -> (a.what[1] = "0 passed")),
+            ("error status", a -> (a.status[1] = "ERROR")),
             ("lowercase fail", a -> (a.status[1] = "fail")),
             ("duplicate record", a -> push!(a, a[1, :])),
             ("unknown status", a -> (a.status[1] = "DONE")),
+            ("empty comparison", a -> (a.kind = String.(a.kind); a.kind[1] = "comparison"; a.what[1] = "")),
             ("unexpected scenario", a -> (a.scenario[1] = "OTHER"))]
         CSV.write(acc, copy(rows); delim = '\t')
         a = CSV.read(acc, DataFrame; delim = '\t')
@@ -233,9 +244,15 @@ end
     @test !first(acceptance_verdict_from_files(; acc, log))
     CSV.write(log, journal)
     CSV.write(joinpath(dir, "run-metadata.tsv"),
-        DataFrame(key = ["git_sha", "git_dirty", "julia", "project", "dependencies", "unix_time"],
+        DataFrame(key = ["git_sha", "git_dirty", "julia", "project", "docs_project", "dependencies", "unix_time"],
             value = ["not-a-sha", "true", string(VERSION), ValidationPaths.PROJECT_ROOT,
-                "Metida=0.17.7", string(time())]); delim = '\t')
+                ValidationPaths.DOCS_ROOT, "Metida=0.17.7", string(time())]); delim = '\t')
+    @test !first(acceptance_verdict_from_files(; acc, log))
+    write_test_metadata(dir)
+    metadata = CSV.read(joinpath(dir, "run-metadata.tsv"), DataFrame; delim = '\t')
+    docsrow = findfirst(==("docs_project"), metadata.key)
+    metadata.value[docsrow] = "wrong-docs-project"
+    CSV.write(joinpath(dir, "run-metadata.tsv"), metadata; delim = '\t')
     @test !first(acceptance_verdict_from_files(; acc, log))
     rm(joinpath(dir, "run-metadata.tsv"))
     @test !first(acceptance_verdict_from_files(; acc, log))

@@ -1253,10 +1253,11 @@ end
         @test lmm.result.beta == original_beta
         @test lmm.result.theta == original_theta
 
-        data = (var = zeros(Float64, 20), subject = repeat(string.(1:5), inner = 4))
+        data = (var = 1e-6 .* randn(StableRNG(100), 20), subject = repeat(string.(1:5), inner = 4))
         boundary_lmm = Metida.LMM(@formula(var ~ 1), data;
             random = Metida.VarEffect(Metida.@covstr(1 | subject), Metida.SI))
         Metida.fit!(boundary_lmm; hes = false)
+        @test Metida.isfitted(boundary_lmm)
         @test Metida._covariance_boundary(boundary_lmm)
         cb = calibrated_bootstrap(boundary_lmm; outer = 2, inner = 2, verbose = false)
         @test all(==(:boundary), cb.status)
@@ -1372,8 +1373,8 @@ end
         # Reordering: missing and observed positions cannot change the answer.
         mx = [1.0 0.5; 0.5 1.0]
         reordered = Metida.mvconddist(mx, [2, 1], [2], [0.0], zeros(2, 1), [3.0, NaN])
-        @test mean(reordered)[2] ≈ 1.5 atol = 1e-10
-        @test cov(reordered)[2, 2] ≈ 0.75 atol = 1e-10
+        @test mean(reordered)[1] ≈ 1.5 atol = 1e-10
+        @test cov(reordered)[1, 1] ≈ 0.75 atol = 1e-10
         # Entire missing block: marginal draw, not a failed conditional solve.
         marginal = Metida.mvconddist(mx, [1, 2], [1, 2], [0.0], zeros(2, 1), [NaN, NaN])
         @test all(isfinite, mean(marginal)) && all(isfinite, cov(marginal))
@@ -1457,7 +1458,7 @@ end
         Metida.fit!(lcc)
         @test coef(lcc) ≈ coef(lcol)
         # The same row mask is applied to both axes of a weight matrix.
-        wm = Symmetric(2.0 .* Matrix{Float64}(I, 24, 24))
+        wm = Symmetric(Matrix(Diagonal(inv.(Dm.w))))
         lmat = Metida.LMM(f, Dm; wts = wm)
         Metida.fit!(lmat)
         @test coef(lmat) ≈ coef(lcol)
@@ -1561,7 +1562,7 @@ end
 
     @testset "    AICc is unavailable outside its defined sample range (M14)" begin
         function tiny_model(n)
-            data = (var = collect(1.0:n), treatment = repeat(["R", "T"], inner = n ÷ 2),
+            data = (var = collect(1.0:n), treatment = repeat(["R", "T"], inner = cld(n, 2))[1:n],
                 subject = fill("s", n))
             lmm = Metida.LMM(@formula(var ~ treatment), data;
                 repeated = Metida.VarEffect(Metida.@covstr(treatment | subject), Metida.DIAG))
@@ -1599,11 +1600,12 @@ end
         # :norm centers the interval at the point estimate of the selected metric:
         # replicates [1.9, 2.0, 2.1] have sd 0.1, so a 95% Normal interval around 2.0.
         @test all(confint(br, 1; method = :norm, metric = :theta) .≈ (1.8040035909557714, 2.1959964090442286))
-        @test all(confint(br, 1; method = :norm, metric = :sd)    .≈ (0.3040035909557714, 0.6959964090442286))
+        @test all(confint(br, 1; method = :norm, metric = :sd)    .≈
+            (0.5 - quantile(Metida.Normal(), 0.975) * 0.1, 0.5 + quantile(Metida.Normal(), 0.975) * 0.1))
         @test all(confint(br, 1; method = :norm, metric = :coef)  .≈ (9.804003590955771, 10.195996409044229))
         # :bcnorm/:rbp use the same center (bias correction is zero for symmetric replicates).
         @test all(confint(br, 1; method = :bcnorm, metric = :theta) .≈ (1.8040035909557714, 2.1959964090442286))
-        @test all(confint(br, 1; method = :rbp, metric = :theta)    .≈ (1.9, 2.1))
+        @test all(confint(br, 1; method = :rbp, metric = :theta)    .≈ (1.905, 2.095))
         # :bp is quantile-based and was never centered on beta.
         @test confint(br, 1; method = :bp, metric = :theta) ==
             (quantile([1.9, 2.0, 2.1], 0.025), quantile([1.9, 2.0, 2.1], 0.975))

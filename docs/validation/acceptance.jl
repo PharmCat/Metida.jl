@@ -58,6 +58,7 @@ const ACCEPT_ATOL = 1.0E-6
 # исчезновение ничем себя не выдаёт.
 const ACC_REQUIRED = ["API-JOURNAL", "PKG-TEST", "VAL-INIT", "VAL-MM", "VAL-BE",
                       "VAL-SPSS", "CONCLUSION"]
+const ACC_COUNT_EXEMPT = Set(["PKG-TEST", "CONCLUSION"])
 
 ################################################################################
 #                                  запись
@@ -698,7 +699,7 @@ end
 должен проверяться снаружи, потому что внутри чанка исключение проглатывается.
 """
 function _acc_schema_error(a, j, meta)
-    required_meta = Set(["git_sha", "git_dirty", "julia", "project", "dependencies", "unix_time"])
+    required_meta = Set(["git_sha", "git_dirty", "julia", "project", "docs_project", "dependencies", "unix_time"])
     Set(_s.(meta.key)) == required_meta || return "run metadata schema mismatch"
     gitsha = _s(meta.value[findfirst(==("git_sha"), meta.key)])
     occursin(r"^[0-9a-f]{40}$", gitsha) || return "invalid or missing git SHA"
@@ -707,6 +708,8 @@ function _acc_schema_error(a, j, meta)
     isempty(strip(_s(meta.value[findfirst(==("julia"), meta.key)]))) && return "missing Julia version"
     _s(meta.value[findfirst(==("project"), meta.key)]) == ValidationPaths.PROJECT_ROOT ||
         return "acceptance files come from a different project root"
+    _s(meta.value[findfirst(==("docs_project"), meta.key)]) == ValidationPaths.DOCS_ROOT ||
+        return "acceptance files come from a different docs project"
     _s(meta.value[findfirst(==("dependencies"), meta.key)]) == "unavailable" &&
         return "dependency provenance unavailable"
     timevalue = try
@@ -729,9 +732,18 @@ function _acc_schema_error(a, j, meta)
     seen == Set(ACC_REQUIRED) || return "required scenarios missing: $(join(setdiff(ACC_REQUIRED, seen), ", "))"
     tuples = [Tuple(r) for r in eachrow(select(a, :scenario, :kind, :quantity, :variant, :what))]
     length(unique(tuples)) == length(tuples) || return "duplicate acceptance records"
-    all(x -> !isempty(strip(_s(x))), a.what) || return "empty acceptance record"
-    any(x -> _s(x) != "SKIP", a.status) || return "all acceptance records are SKIP"
-    any(x -> !occursin(r"^\D*0 passed\D*$", _s(x)), a.what) || return "no substantive assertions"
+    any(x -> _s(x) == "SKIP", a.status) && return "SKIP is not admissible for required evidence"
+    for r in eachrow(a)
+        field = _s(r.kind) == "comparison" ? r.quantity : r.what
+        isempty(strip(_s(field))) && return "empty $(_s(r.kind)) acceptance record"
+    end
+    for scenario in ACC_REQUIRED
+        scenario in ACC_COUNT_EXEMPT && continue
+        rows = filter(r -> _s(r.scenario) == scenario, eachrow(a))
+        substantive = any(r -> _s(r.kind) == "comparison" ||
+            occursin(r"[1-9][0-9]* passed", _s(r.what)), rows)
+        substantive || return "no substantive assertions in $scenario"
+    end
     nrow(j) > 0 || return "API journal is empty"
     all(x -> _s(x) == "pass", j.status) || return "non-pass status in API journal"
     return nothing
@@ -751,7 +763,7 @@ function acceptance_verdict_from_files(;
     meta = CSV.read(meta_path, DataFrame; delim = '\t')
     schema_error = _acc_schema_error(a, j, meta)
     schema_error === nothing || return (false, "VERDICT: NOT ACCEPTED. $schema_error")
-    abad = count(i -> _s(a.status[i]) == "FAIL", 1:nrow(a))
+    abad = count(i -> _s(a.status[i]) != "PASS", 1:nrow(a))
     jbad = count(i -> _s(j.status[i]) != "pass", 1:nrow(j))
     seen = Set(_s.(a.scenario))
     miss = [s for s in ACC_REQUIRED if !(s in seen)]

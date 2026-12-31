@@ -165,7 +165,7 @@ struct LMM{T <: AbstractFloat, W <: Union{LMMWts, Nothing}} <: MetidaModel
                     error("wts size ($(size(wts))) not equal observations count ($(length(lmmdata.yv))); " *
                           "pass a matrix aligned with the complete cases or the full-size matrix.")
                 end
-                if any(x -> x <= zero(x), wts) error("Only positive values allowed!") end
+                if any(x -> x <= zero(x), diag(wts)) error("Only positive values allowed on the weight-matrix diagonal!") end
                 if any(!isfinite, wts) error("Weights must be finite!") end
                 lmmwts = LMMWts(wts, covstr.vcovblock)
             end
