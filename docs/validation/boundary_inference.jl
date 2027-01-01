@@ -109,6 +109,7 @@ function bi_main()
     reps = haskey(options, "reps") ? parse(Int, options["reps"]) : nothing
     scenario = get(options, "scenario", nothing)
     if mode == "selftest"
+        bv_decision_selftest()
         ci_selftest()
         bi_information_selftest()
         bi_ml_selftest()
@@ -148,7 +149,7 @@ function bi_main()
             bi_run(method, mode, runner, ["PBtest", "PB-F"];
                 reps_override = bootstrap_reps, only_scenario = scenario,
                 scenario_names = scenario === nothing ? BI_BOOTSTRAP_SCENARIOS : nothing,
-                run_tag = "_B$nsim")
+                run_tag = "_B$nsim", nsim = nsim)
         else
             error("Unknown method $method")
         end

@@ -48,26 +48,82 @@ end
 
 function bv_decision(gates, candidate)
     statuses = [g.status for g in gates if g.candidate == candidate]
-    "FAIL" in statuses && return "REJECTED"
     "INCOMPLETE" in statuses && return "INCOMPLETE"
+    "FAIL" in statuses && return "REJECTED"
     return isempty(statuses) ? "INCOMPLETE" : "ACCEPTED"
+end
+
+function bv_decision_selftest()
+    @testset "Boundary verdict completeness has priority" begin
+        gates = [(candidate = "X", gate = "numeric", status = "FAIL", observed = 1,
+            threshold = 0, n = 1),
+            (candidate = "X", gate = "integrity", status = "INCOMPLETE", observed = 0,
+                threshold = 1, n = 0)]
+        @test bv_decision(gates, "X") == "INCOMPLETE"
+        @test bv_decision(gates[1:1], "X") == "REJECTED"
+        @test bv_decision(NamedTuple[], "X") == "INCOMPLETE"
+    end
+end
+
+function bv_integrity(method, confirm_dir, pilot_dir, raw, pilot, scenarios, reps, candidates,
+        gate_candidates; nsim = 0, run_tag = "", reps_primary = 10_000, reps_secondary = 2_000)
+    expected_enriched = bv_enriched(pilot)
+    pilot_enriched = joinpath(pilot_dir, "boundary_enriched.csv")
+    frozen_path = joinpath(confirm_dir, "boundary_enriched_frozen.csv")
+    issues = String[]
+    enriched = Set(expected_enriched.scenario)
+    if isfile(frozen_path)
+        frozen = CSV.read(frozen_path, DataFrame)
+        enriched = Set(frozen.scenario)
+        Set(frozen.scenario) == Set(expected_enriched.scenario) ||
+            push!(issues, "frozen boundary-enriched scenarios differ from pilot")
+    else
+        push!(issues, "missing frozen boundary-enriched scenarios")
+    end
+    append!(issues, si_enriched_issues(enriched, getproperty.(scenarios, :name)))
+    config = bi_run_config(method, "confirm", reps_primary, reps_secondary; candidates, scenarios,
+        run_tag, nsim, enriched_path = pilot_enriched)
+    append!(issues, si_metadata_issues(joinpath(confirm_dir, "metadata.csv"), config))
+    indices = Dict(s.name => i for (i, s) in enumerate(bi_scenarios()))
+    append!(issues, si_raw_integrity(raw, getproperty.(scenarios, :name), reps,
+        candidates, CI_CONTRASTS, "confirm", indices, bi_seed))
+    gates = NamedTuple[]
+    for candidate in gate_candidates, issue in issues
+        bv_gate!(gates, candidate, "integrity/$(length(gates) + 1)", false, issue,
+            "valid evidence", 0; complete = false)
+    end
+    return enriched, gates, isempty(issues)
+end
+
+function bv_incomplete_decision(confirm_dir, candidates, reason)
+    mkpath(confirm_dir)
+    gates = DataFrame(candidate = candidates, gate = fill("integrity/files", length(candidates)),
+        status = fill("INCOMPLETE", length(candidates)), observed = fill(reason, length(candidates)),
+        threshold = fill("complete evidence", length(candidates)), n = zeros(Int, length(candidates)))
+    decisions = DataFrame(candidate = candidates, decision = fill("INCOMPLETE", length(candidates)))
+    CSV.write(joinpath(confirm_dir, "verification_gates.csv"), gates)
+    CSV.write(joinpath(confirm_dir, "decision.csv"), decisions)
+    println(decisions)
+    return decisions
 end
 
 function bv_verify_analytic()
     pilot_dir = joinpath(BI_ROOT, "analytic", "pilot")
     confirm_dir = joinpath(BI_ROOT, "analytic", "confirm")
-    raw = CSV.read(joinpath(confirm_dir, "raw.csv"), DataFrame)
-    pilot = CSV.read(joinpath(pilot_dir, "raw.csv"), DataFrame)
-    enriched_df = bv_enriched(pilot)
-    CSV.write(joinpath(confirm_dir, "boundary_enriched_frozen.csv"), enriched_df)
-    enriched = Set(enriched_df.scenario)
-    complete = true
-    for scenario in bi_scenarios()
-        expected = scenario.primary ? 10_000 : 2_000
-        n = nrow(filter(r -> r.scenario == scenario.name && r.candidate == "OIM" &&
-            r.contrast == "sequence", raw))
-        n == expected || (complete = false)
+    rawpath = joinpath(confirm_dir, "raw.csv")
+    pilotpath = joinpath(pilot_dir, "raw.csv")
+    gate_candidates = ["EIM", "AI", "CR2"]
+    if !isfile(rawpath) || !isfile(pilotpath)
+        return bv_incomplete_decision(confirm_dir, gate_candidates,
+            "missing analytic raw or pilot CSV")
     end
+    raw = CSV.read(rawpath, DataFrame)
+    pilot = CSV.read(pilotpath, DataFrame)
+    scenarios = bi_scenarios()
+    reps = Dict(s.name => (s.primary ? 10_000 : 2_000) for s in scenarios)
+    candidates = ["OIM", "EIM", "AI", "CR0", "CR2", "CR3"]
+    enriched, gates, complete = bv_integrity("analytic", confirm_dir, pilot_dir, raw, pilot,
+        scenarios, reps, candidates, ["EIM", "AI", "CR2"])
     summary = ci_summarize(raw)
     CSV.write(joinpath(confirm_dir, "verification_summary.csv"), summary)
     lookup = Dict{Tuple{String, String, String, Bool}, Any}()
@@ -75,7 +131,6 @@ function bv_verify_analytic()
         lookup[(String(key.candidate), String(key.scenario), String(key.contrast),
             Bool(key.boundary))] = group
     end
-    gates = NamedTuple[]
     for candidate in ["EIM", "AI", "CR2"]
         for scenario in bi_scenarios()
             scenario.name in enriched || continue
@@ -136,19 +191,27 @@ end
 function bv_verify_bootstrap()
     pilot_dir = joinpath(BI_ROOT, "bootstrap", "pilot_B199")
     confirm_dir = joinpath(BI_ROOT, "bootstrap", "confirm_B999")
-    raw = CSV.read(joinpath(confirm_dir, "raw.csv"), DataFrame)
-    pilot = CSV.read(joinpath(pilot_dir, "raw.csv"), DataFrame)
-    enriched_df = bv_enriched(pilot)
-    CSV.write(joinpath(confirm_dir, "boundary_enriched_frozen.csv"), enriched_df)
-    enriched = Set(enriched_df.scenario)
-    complete = true
-    for name in BI_BOOTSTRAP_SCENARIOS
-        n = nrow(filter(r -> r.scenario == name && r.candidate == "PBtest" &&
-            r.contrast == "sequence", raw))
-        n == 2000 || (complete = false)
+    rawpath = joinpath(confirm_dir, "raw.csv")
+    pilotpath = joinpath(pilot_dir, "raw.csv")
+    if !isfile(rawpath) || !isfile(pilotpath)
+        return bv_incomplete_decision(confirm_dir, ["PBtest", "PB-F"],
+            "missing bootstrap raw or pilot CSV")
     end
+    raw = CSV.read(rawpath, DataFrame)
+    pilot = CSV.read(pilotpath, DataFrame)
+    scenarios = filter(s -> s.name in BI_BOOTSTRAP_SCENARIOS, bi_scenarios())
+    reps = Dict(s.name => 2_000 for s in scenarios)
+    candidates = ["PBtest", "PB-F"]
+    nsims = unique(raw.nsim)
+    nsim = length(nsims) == 1 ? Int(first(nsims)) : 0
+    run_tag = "_B$nsim"
+    enriched, gates, complete = bv_integrity("bootstrap", confirm_dir, pilot_dir, raw, pilot,
+        scenarios, reps, candidates, candidates; nsim, run_tag,
+        reps_primary = 2_000, reps_secondary = 2_000)
+    length(nsims) == 1 || push!(gates, (candidate = "PBtest", gate = "integrity/nsim",
+        status = "INCOMPLETE", observed = join(nsims, ";"), threshold = "one nsim", n = 0))
+    complete &= length(nsims) == 1
     summary = ci_summarize(raw)
-    gates = NamedTuple[]
     for candidate in ["PBtest", "PB-F"]
         for name in BI_BOOTSTRAP_SCENARIOS
             fitrows = filter(r -> r.scenario == name && r.candidate == candidate &&

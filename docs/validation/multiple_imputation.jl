@@ -220,7 +220,7 @@ function mi_external()
         total = pooled.total, std_error = pooled.se, df = pooled.df))
     CSV.write(joinpath(directory, "julia_imputed_means.csv"), DataFrame(
         replicate = 1:length(result.lmm), mean_y = [mean(model.data.yv) for model in result.lmm]))
-    script = joinpath(@__DIR__, "multiple_imputation_external.R")
+    script = joinpath(ValidationPaths.VALIDATION_SCRIPTS_ROOT, "multiple_imputation_external.R")
     rscript = get(ENV, "METIDA_RSCRIPT", "/tmp/metida-r-env/bin/Rscript")
     isfile(rscript) || error("Rscript not found at $rscript")
     rlib = get(ENV, "METIDA_R_LIBRARY", "/tmp/metida-r-library:/tmp/metida-r-env/lib/R/library")

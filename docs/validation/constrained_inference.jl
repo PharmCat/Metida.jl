@@ -1,4 +1,5 @@
 include(joinpath(@__DIR__, "validation_init.jl"))
+include(joinpath(@__DIR__, "simulation_integrity.jl"))
 import Optim
 import ForwardDiff
 
@@ -415,36 +416,34 @@ function ci_replicate_rows(lmm, scenario, scenario_index, replicate, phase)
     return DataFrame(rows)
 end
 
-function ci_complete_replicates(path::AbstractString)
-    isfile(path) || return Int[], DataFrame()
-    df = CSV.read(path, DataFrame)
-    isempty(df) && return Int[], df
-    counts = combine(groupby(df, :replicate), nrow => :nrows)
-    complete = counts.replicate[counts.nrows .== CI_ROWS_PER_REPLICATE]
-    cleaned = filter(:replicate => in(complete), df)
-    if nrow(cleaned) != nrow(df)
-        CSV.write(path, cleaned)
-    end
-    return complete, cleaned
+function ci_complete_replicates(path, scenario, scenario_index, phase, reps)
+    return si_resume_file(path, scenario, scenario_index, phase, CI_CANDIDATES, CI_CONTRASTS,
+        ci_seed, reps)
 end
 
-function ci_metadata(phase, path, reps_primary, reps_secondary)
-    gitsha = try
-        chomp(read(`git -c safe.directory=/home/dev/metida rev-parse HEAD`, String))
-    catch
-        "unknown"
-    end
-    rows = [(key = "phase", value = phase),
-        (key = "git_sha", value = gitsha),
-        (key = "julia", value = string(VERSION)),
-        (key = "active_project", value = Base.active_project()),
-        (key = "julia_threads", value = string(Threads.nthreads())),
-        (key = "blas_threads", value = string(BLAS.get_num_threads())),
-        (key = "maxthreads_objective", value = "1"),
-        (key = "rho_tolerance", value = string(CI_TAU)),
-        (key = "replicates_primary", value = string(reps_primary)),
-        (key = "replicates_secondary", value = string(reps_secondary))]
-    CSV.write(path, DataFrame(rows))
+function ci_run_config(phase, reps_primary, reps_secondary; scenarios = ci_scenarios(),
+        enriched_path = nothing)
+    all_scenarios = ci_scenarios()
+    indices = Dict(s.name => i for (i, s) in enumerate(all_scenarios))
+    return si_common_config(Dict{String, String}(
+        "method" => "constrained",
+        "phase" => phase,
+        "seed_algorithm" => "ci_seed_v1",
+        "candidates" => join(CI_CANDIDATES, ";"),
+        "contrasts" => join(CI_CONTRASTS, ";"),
+        "scenarios" => join(getproperty.(scenarios, :name), ";"),
+        "scenario_indices" => join(["$(s.name)=$(indices[s.name])" for s in scenarios], ";"),
+        "rho_tolerance" => string(CI_TAU),
+        "replicates_primary" => string(reps_primary),
+        "replicates_secondary" => string(reps_secondary),
+        "boundary_enriched_sha256" => isnothing(enriched_path) ? "not_applicable" : si_file_hash(enriched_path),
+    ))
+end
+
+function ci_metadata(phase, path, reps_primary, reps_secondary; scenarios = ci_scenarios(),
+        enriched_path = nothing)
+    config = ci_run_config(phase, reps_primary, reps_secondary; scenarios, enriched_path)
+    return si_prepare_metadata(path, config)
 end
 
 function ci_write_boundary_enriched(pilot_raw, path)
@@ -476,17 +475,24 @@ function ci_run(phase; reps_override = nothing, only_scenario = nothing)
     directory = joinpath(CI_ROOT, phase)
     mkpath(directory)
     BLAS.set_num_threads(1)
-    ci_metadata(phase, joinpath(directory, "metadata.csv"), reps_primary, reps_secondary)
+    enriched = nothing
     if phase == "confirm"
         enriched = joinpath(CI_ROOT, "pilot", "boundary_enriched.csv")
         isfile(enriched) || error("Run pilot before confirm: missing $enriched")
-        cp(enriched, joinpath(directory, "boundary_enriched_frozen.csv"); force = true)
+        frozen = joinpath(directory, "boundary_enriched_frozen.csv")
+        if isfile(frozen)
+            si_file_hash(frozen) == si_file_hash(enriched) ||
+                error("Frozen boundary-enriched scenarios differ from the pilot source")
+        else
+            cp(enriched, frozen)
+        end
     end
+    ci_metadata(phase, joinpath(directory, "metadata.csv"), reps_primary, reps_secondary;
+        scenarios, enriched_path = enriched)
     Threads.@threads for scenario in scenarios
         reps = scenario.primary ? reps_primary : reps_secondary
         path = joinpath(directory, "raw_$(scenario.name).csv")
-        complete, existing = ci_complete_replicates(path)
-        completed = Set(complete)
+        completed = ci_complete_replicates(path, scenario.name, indices[scenario.name], phase, reps)
         lmm = ci_model(ci_design(scenario))
         started = time()
         for replicate in 1:reps
@@ -583,22 +589,43 @@ function ci_gate!(gates, name, passed, observed, threshold, n; complete = true)
     push!(gates, (gate = name, status = status, observed = observed, threshold = threshold, n = n))
 end
 
-function ci_verify()
-    directory = joinpath(CI_ROOT, "confirm")
+function ci_incomplete_decision(directory, reason)
+    mkpath(directory)
+    gates = DataFrame(gate = ["integrity/files"], status = ["INCOMPLETE"],
+        observed = [reason], threshold = ["complete evidence"], n = [0])
+    CSV.write(joinpath(directory, "verification_gates.csv"), gates)
+    write(joinpath(directory, "decision.txt"), "INCOMPLETE\n")
+    println("Decision: INCOMPLETE\n", gates)
+    return "INCOMPLETE"
+end
+
+function ci_verify(; root = CI_ROOT, scenarios = ci_scenarios(), reps_primary = 10_000,
+        reps_secondary = 2_000, min_boundary_n = 1_000)
+    directory = joinpath(root, "confirm")
     rawpath = joinpath(directory, "raw.csv")
-    isfile(rawpath) || error("Missing $rawpath")
+    isfile(rawpath) || return ci_incomplete_decision(directory, "missing $rawpath")
     raw = CSV.read(rawpath, DataFrame)
+    indices = Dict(s.name => i for (i, s) in enumerate(ci_scenarios()))
+    reps = Dict(s.name => (s.primary ? reps_primary : reps_secondary) for s in scenarios)
+    issues = String[]
     enriched_path = joinpath(directory, "boundary_enriched_frozen.csv")
-    enriched = Set(CSV.read(enriched_path, DataFrame).scenario)
-    isempty(enriched) && error("No boundary-enriched scenarios; confirm cannot validate C-est")
-    scenarios = ci_scenarios()
+    enriched = if isfile(enriched_path)
+        Set(CSV.read(enriched_path, DataFrame).scenario)
+    else
+        push!(issues, "missing frozen boundary-enriched scenarios")
+        Set{String}()
+    end
+    append!(issues, si_enriched_issues(enriched, getproperty.(scenarios, :name)))
+    pilot_enriched = joinpath(root, "pilot", "boundary_enriched.csv")
+    config = ci_run_config("confirm", reps_primary, reps_secondary; scenarios, enriched_path = pilot_enriched)
+    append!(issues, si_metadata_issues(joinpath(directory, "metadata.csv"), config))
+    append!(issues, si_raw_integrity(raw, getproperty.(scenarios, :name), reps,
+        CI_CANDIDATES, CI_CONTRASTS, "confirm", indices, ci_seed))
+    complete = isempty(issues)
     gates = NamedTuple[]
-    complete = true
-    for scenario in scenarios
-        expected = scenario.primary ? 10_000 : 2_000
-        got = nrow(filter(row -> row.scenario == scenario.name && row.candidate == "U" &&
-            row.contrast == "sequence", raw))
-        got == expected || (complete = false)
+    for issue in issues
+        ci_gate!(gates, "integrity/$(length(gates) + 1)", false, issue, "valid evidence", 0;
+            complete = false)
     end
     summary = ci_summarize(raw)
     CSV.write(joinpath(directory, "verification_summary.csv"), summary)
@@ -612,7 +639,7 @@ function ci_verify()
                 continue
             end
             row = b[1, :]
-            enough = row.n >= 1000
+            enough = row.n >= min_boundary_n
             ci_gate!(gates, "$(scenario.name)/$(contrast)/alpha05", enough && row.upper05 <= 0.06,
                 row.upper05, 0.06, row.n; complete = complete && enough)
             ci_gate!(gates, "$(scenario.name)/$(contrast)/alpha01", enough && row.upper01 <= 0.015,
@@ -645,12 +672,62 @@ function ci_verify()
         end
     end
     gate_df = DataFrame(gates)
-    decision = !complete ? "INCOMPLETE" : (all(gate_df.status .== "PASS") ? "C-EST_ACCEPTED" : "NAN_POLICY")
+    decision = !complete || isempty(gates) ? "INCOMPLETE" :
+        (all(gate_df.status .== "PASS") ? "C-EST_ACCEPTED" : "NAN_POLICY")
     CSV.write(joinpath(directory, "verification_gates.csv"), gate_df)
     write(joinpath(directory, "decision.txt"), decision * "\n")
     println("Decision: ", decision)
     println(gate_df)
     return decision
+end
+
+function ci_integrity_verdict_selftest()
+    scenario = first(ci_scenarios())
+    root = mktempdir()
+    pilot = joinpath(root, "pilot")
+    confirm = joinpath(root, "confirm")
+    mkpath(pilot)
+    mkpath(confirm)
+    enriched = DataFrame(scenario = [scenario.name], boundary_rate = [1.0])
+    CSV.write(joinpath(pilot, "boundary_enriched.csv"), enriched)
+    cp(joinpath(pilot, "boundary_enriched.csv"), joinpath(confirm, "boundary_enriched_frozen.csv"))
+    ci_metadata("confirm", joinpath(confirm, "metadata.csv"), 4, 4;
+        scenarios = [scenario], enriched_path = joinpath(pilot, "boundary_enriched.csv"))
+    rows = NamedTuple[]
+    for replicate in 1:4, candidate in CI_CANDIDATES, contrast in CI_CONTRASTS
+        boundary = replicate <= 2
+        push!(rows, (phase = "confirm", scenario = scenario.name, scenario_index = 1,
+            replicate = replicate, seed = ci_seed("confirm", 1, replicate), candidate = candidate,
+            contrast = contrast, boundary = boundary, estimated_rho = boundary ? 1.0 : 0.9,
+            fit_ok = true, state_ok = true, estimate = 0.0, se = 1.0, stat = 0.0, ndf = 1,
+            raw_df = 10.0, df = 10.0, pvalue = 0.5, lo = -1.0, hi = 1.0, covered = 0.0))
+    end
+    valid = DataFrame(rows)
+    rawpath = joinpath(confirm, "raw.csv")
+    CSV.write(rawpath, valid)
+    @testset "C-est verdict rejects incomplete evidence" begin
+        @test ci_verify(; root, scenarios = [scenario], reps_primary = 4,
+            reps_secondary = 4, min_boundary_n = 1) == "NAN_POLICY"
+
+        duplicated = copy(valid)
+        indices = findall(==(1), duplicated.replicate)
+        duplicated.candidate[indices] .= "U"
+        duplicated.contrast[indices] .= "sequence"
+        CSV.write(rawpath, duplicated)
+        @test ci_verify(; root, scenarios = [scenario], reps_primary = 4,
+            reps_secondary = 4, min_boundary_n = 1) == "INCOMPLETE"
+
+        CSV.write(rawpath, valid)
+        CSV.write(joinpath(confirm, "boundary_enriched_frozen.csv"),
+            DataFrame(scenario = ["unknown"], boundary_rate = [1.0]))
+        @test ci_verify(; root, scenarios = [scenario], reps_primary = 4,
+            reps_secondary = 4, min_boundary_n = 1) == "INCOMPLETE"
+
+        cp(joinpath(pilot, "boundary_enriched.csv"), joinpath(confirm, "boundary_enriched_frozen.csv"); force = true)
+        CSV.write(rawpath, filter(:candidate => !=("C-est"), valid))
+        @test ci_verify(; root, scenarios = [scenario], reps_primary = 4,
+            reps_secondary = 4, min_boundary_n = 1) == "INCOMPLETE"
+    end
 end
 
 function ci_check_generator(lmm, theta)
@@ -773,9 +850,12 @@ function ci_options(args)
 end
 
 function ci_main()
-    isempty(ARGS) && error("Mode required: profile, pilot, confirm, verify")
+    isempty(ARGS) && error("Mode required: integrity, selftest, profile, pilot, confirm, verify")
     mode = ARGS[1]
-    if mode == "profile"
+    if mode == "integrity"
+        si_integrity_selftest()
+        ci_integrity_verdict_selftest()
+    elseif mode == "profile"
         ci_profile()
     elseif mode == "pilot" || mode == "confirm"
         reps, scenario = ci_options(ARGS[2:end])

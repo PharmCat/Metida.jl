@@ -78,7 +78,7 @@ Fit LMM model.
 * `iterations` - maximum iterations = 300
 * `refitinit` - true/false - if `true` - use last values for initial condition  (`false` by default)
 * `optmethod` - Optimization method. Look at Optim.jl documentation. (Newton by default)
-* `rhotol` - boundary tolerance for correlation parameters = 1e-8; a warning is logged when `1 - |ρ̂| < rhotol`
+* `rhotol` - correlation-proximity warning tolerance = 1e-8; a warning is logged when `1 - |ρ̂| < rhotol`. Satterthwaite availability is controlled separately by the fixed `SATTERTHWAITE_RHOTOL` policy threshold.
 * `singtol` - singular tolerance = 1e-8
 * `maxthreads` - maximum threads = min(num_cores(), Threads.nthreads())
 
@@ -289,17 +289,19 @@ function fit!(lmm::LMM{T}; kwargs...) where T
         lmmlog!(io, lmm, verbose, LMMLogMsg(:WARN, "Optimizer convergence criteria were not met; estimates are available but the fit is not confirmed converged."))
     end
 
-    # Check correlation parameters for boundary estimates. The link functions map
-    # R onto the OPEN interval, so |ρ̂| == 1 is never reached exactly. An estimate
-    # this close to the edge makes the covariance matrix nearly singular. The
-    # Satterthwaite entry points return NaN in this regime; the point estimates
-    # and the other DDF methods are left unchanged.
+    # `rhotol` controls this fit-time proximity warning. Satterthwaite availability
+    # uses its own fixed policy threshold and is determined only when DDF is requested.
     if lmm.result.fit
-        for i = 1:lmm.covstr.tl
-            if lmm.covstr.ct[i] == :rho && 1.0 - abs(lmm.result.theta[i]) < rhotol
-                lmmlog!(io, lmm, verbose, LMMLogMsg(:WARN,
-                    "Correlation parameter $(i) ($(strip(lmm.covstr.rcnames[i]))) is on the boundary: ρ = $(lmm.result.theta[i]), 1 - |ρ| < $(rhotol). Variance-covariance matrix is nearly singular in this direction; Satterthwaite DF will be unavailable and SE can be unreliable."))
+        near = _rho_boundary_indices(lmm, rhotol)
+        unavailable = Set(_rho_boundary_indices(lmm, SATTERTHWAITE_RHOTOL))
+        for i in near
+            sattermsg = if i in unavailable
+                "Satterthwaite DF will be unavailable under threshold $(SATTERTHWAITE_RHOTOL)."
+            else
+                "Satterthwaite DF remains available under its fixed threshold $(SATTERTHWAITE_RHOTOL), but the approximation can be unstable."
             end
+            lmmlog!(io, lmm, verbose, LMMLogMsg(:WARN,
+                "Correlation parameter $(i) ($(strip(lmm.covstr.rcnames[i]))) is near the boundary: ρ = $(lmm.result.theta[i]), 1 - |ρ| < $(rhotol). Variance-covariance matrix is nearly singular in this direction; SE can be unreliable. " * sattermsg))
         end
     end
     # Check G

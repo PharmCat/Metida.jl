@@ -1380,6 +1380,28 @@ end
         @test all(isfinite, mean(marginal)) && all(isfinite, cov(marginal))
     end
 
+    @testset "    AUD2-M20: each imputation owns its journal" begin
+        model = Metida.LMM(@formula(var ~ sequence + period + formulation), df0m;
+            random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
+        Metida.fit!(model; io = IOBuffer())
+        mi = Metida.MILMM(model, df0m)
+        result = Metida.milmm(mi; n = 3, verbose = false, rng = StableRNG(878))
+        @test result.lmm[1].log !== result.lmm[2].log
+        @test result.lmm[1].log !== result.lmm[3].log
+        for imputed in result.lmm
+            resulting = only(filter(m -> startswith(m.msg, "Resulting θ:"), Metida.getlog(imputed)))
+            @test occursin(string(Metida.theta(imputed)), resulting.msg)
+        end
+        @test Metida.theta(result.lmm[1]) ≈
+            [0.433971227710644, 0.36169406328987785, 0.20620736123713412]
+        @test Metida.theta(result.lmm[3]) ≈
+            [0.4427778082741113, 0.36789575626977095, 0.18295379663743194]
+        Metida.lmmlog!(result.lmm[2], 1, Metida.LMMLogMsg(:WARN, "AUD2-M20 marker"))
+        @test !any(m -> m.msg == "AUD2-M20 marker", Metida.getlog(result.lmm[1]))
+        @test any(m -> m.msg == "AUD2-M20 marker", Metida.getlog(result.lmm[2]))
+        @test !any(m -> m.msg == "AUD2-M20 marker", Metida.getlog(result.lmm[3]))
+    end
+
     @testset "    fit with @lmmformula keeps wts (M02)" begin
         rng = StableRNG(42)
         x = collect(1:24)
@@ -1572,6 +1594,39 @@ end
         @test isnan(Metida.aicc(tiny_model(4)))  # n = d
         @test isnan(Metida.aicc(tiny_model(5)))  # n = d + 1
         @test isfinite(Metida.aicc(tiny_model(6))) # n = d + 2
+    end
+
+    @testset "    AUD2-M19: fit warning and Satterthwaite availability use their own thresholds" begin
+        @test Metida._rho_boundary_indices([1.0, 0.0, 0.999, 0.0],
+            [:rho, :rho, :rho, :var], 1.0) == [1, 3]
+        @test Metida._rho_boundary_indices([1.0 - 1e-9, -(1.0 - 1e-9)],
+            [:rho, :rho], 1e-8) == [1, 2]
+        @test isempty(Metida._rho_boundary_indices([0.999], [:rho], 1e-8))
+
+        function boundary_rds(i, rhotol)
+            data = CSV.File(joinpath(path, "csv", "berds", "rds$(i).csv"),
+                types = Dict(:PK => Float64, :subject => String, :period => String,
+                    :sequence => String, :treatment => String)) |> DataFrame
+            dropmissing!(data)
+            data.lnpk = log.(data.PK)
+            model = Metida.LMM(@formula(lnpk ~ sequence + period + treatment), data;
+                random = Metida.VarEffect(Metida.@covstr(treatment | subject), Metida.CSH),
+                repeated = Metida.VarEffect(Metida.@covstr(treatment | subject), Metida.DIAG))
+            Metida.fit!(model; rhotol, io = IOBuffer())
+            return model
+        end
+        rds9 = boundary_rds(9, 0.001)
+        warning9 = only(filter(m -> occursin("Correlation parameter", m.msg), Metida.getlog(rds9))).msg
+        @test occursin("Satterthwaite DF remains available", warning9)
+        @test !occursin("will be unavailable", warning9)
+        @test isfinite(Metida.dof_satter(rds9)[end])
+
+        rds1 = boundary_rds(1, 1e-14)
+        warnings1 = filter(m -> occursin("Correlation parameter", m.msg), Metida.getlog(rds1))
+        @test length(warnings1) <= 1
+        isempty(warnings1) || @test occursin("Satterthwaite DF will be unavailable", only(warnings1).msg)
+        @test isnan(Metida.dof_satter(rds1)[end])
+        @test all(isnan, confint(rds1; level = 0.9, ddf = :satter)[end])
     end
 
     @testset "    containment uses syntactic nesting and rank contribution (M17)" begin

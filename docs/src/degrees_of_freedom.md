@@ -163,6 +163,11 @@ the model log. This is an availability guard, not a replacement of the formula
 by residual or containment DDF. Kenward–Roger has a separate implementation and
 is not changed by this guard.
 
+The `fit!(; rhotol)` keyword controls only the earlier correlation-proximity
+warning. If `rhotol` differs from the Satterthwaite policy threshold, the warning
+states explicitly whether DDF remains available under the fixed policy. The
+availability error is still recorded only when Satterthwaite DDF is requested.
+
 The policy follows an independent CSH/DIAG simulation. Conditional refitting of
 the free covariance parameters was numerically stable, but the resulting tests
 did not meet the preregistered type-I-error and coverage gates, especially for
