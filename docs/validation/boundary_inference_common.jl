@@ -28,34 +28,38 @@ function bi_prepare_replicate!(lmm, scenario, scenario_index, replicate, phase)
     return seed, fit_ok, estimated_rho, boundary
 end
 
-function bi_metadata(method, phase, directory, reps_primary, reps_secondary)
-    mkpath(directory)
-    gitsha = try
-        chomp(read(`git -c safe.directory=/home/dev/metida rev-parse HEAD`, String))
-    catch
-        "unknown"
-    end
-    rows = [(key = "method", value = method), (key = "phase", value = phase),
-        (key = "git_sha", value = gitsha), (key = "julia", value = string(VERSION)),
-        (key = "julia_threads", value = string(Threads.nthreads())),
-        (key = "blas_threads", value = string(BLAS.get_num_threads())),
-        (key = "rho_tolerance", value = string(CI_TAU)),
-        (key = "replicates_primary", value = string(reps_primary)),
-        (key = "replicates_secondary", value = string(reps_secondary))]
-    CSV.write(joinpath(directory, "metadata.csv"), DataFrame(rows))
+function bi_run_config(method, phase, reps_primary, reps_secondary; candidates,
+        scenarios, run_tag = "", nsim = 0, enriched_path = nothing)
+    all_scenarios = bi_scenarios()
+    indices = Dict(s.name => i for (i, s) in enumerate(all_scenarios))
+    return si_common_config(Dict{String, String}(
+        "method" => method,
+        "phase" => phase,
+        "run_tag" => run_tag,
+        "nsim" => string(nsim),
+        "seed_algorithm" => "bi_seed_v1",
+        "candidates" => join(candidates, ";"),
+        "contrasts" => join(CI_CONTRASTS, ";"),
+        "scenarios" => join(getproperty.(scenarios, :name), ";"),
+        "scenario_indices" => join(["$(s.name)=$(indices[s.name])" for s in scenarios], ";"),
+        "rho_tolerance" => string(CI_TAU),
+        "replicates_primary" => string(reps_primary),
+        "replicates_secondary" => string(reps_secondary),
+        "boundary_enriched_sha256" => isnothing(enriched_path) ? "not_applicable" : si_file_hash(enriched_path),
+    ))
 end
 
-function bi_complete_replicates(path, expected_rows)
-    isfile(path) || return Set{Int}()
-    df = CSV.read(path, DataFrame)
-    isempty(df) && return Set{Int}()
-    counts = combine(groupby(df, :replicate), nrow => :nrows)
-    complete = counts.replicate[counts.nrows .== expected_rows]
-    cleaned = filter(:replicate => in(complete), df)
-    if nrow(cleaned) != nrow(df)
-        CSV.write(path, cleaned)
-    end
-    return Set(complete)
+function bi_metadata(method, phase, directory, reps_primary, reps_secondary; candidates,
+        scenarios, run_tag = "", nsim = 0, enriched_path = nothing)
+    mkpath(directory)
+    config = bi_run_config(method, phase, reps_primary, reps_secondary; candidates,
+        scenarios, run_tag, nsim, enriched_path)
+    return si_prepare_metadata(joinpath(directory, "metadata.csv"), config)
+end
+
+function bi_complete_replicates(path, scenario, scenario_index, phase, candidates, reps)
+    return si_resume_file(path, scenario, scenario_index, phase, candidates, CI_CONTRASTS,
+        bi_seed, reps)
 end
 
 function bi_combine_raw(directory, scenarios)
@@ -70,7 +74,7 @@ function bi_combine_raw(directory, scenarios)
 end
 
 function bi_run(method, phase, replicate_function, candidates;
-        reps_override = nothing, only_scenario = nothing, scenario_names = nothing, run_tag = "")
+        reps_override = nothing, only_scenario = nothing, scenario_names = nothing, run_tag = "", nsim = 0)
     scenarios = bi_scenarios()
     if scenario_names !== nothing
         scenarios = filter(s -> s.name in scenario_names, scenarios)
@@ -85,12 +89,28 @@ function bi_run(method, phase, replicate_function, candidates;
     reps_secondary = reps_override === nothing ? (phase == "confirm" ? 2_000 : 500) : reps_override
     directory = joinpath(BI_ROOT, method, phase * run_tag)
     BLAS.set_num_threads(1)
-    bi_metadata(method, phase, directory, reps_primary, reps_secondary)
+    enriched_path = nothing
+    if phase == "confirm" && method in ("analytic", "bootstrap")
+        pilot_tag = method == "bootstrap" ? "_B199" : ""
+        enriched_path = joinpath(BI_ROOT, method, "pilot" * pilot_tag, "boundary_enriched.csv")
+        isfile(enriched_path) || error("Run pilot before confirm: missing $enriched_path")
+        frozen = joinpath(directory, "boundary_enriched_frozen.csv")
+        mkpath(directory)
+        if isfile(frozen)
+            si_file_hash(frozen) == si_file_hash(enriched_path) ||
+                error("Frozen boundary-enriched scenarios differ from the pilot source")
+        else
+            cp(enriched_path, frozen)
+        end
+    end
+    bi_metadata(method, phase, directory, reps_primary, reps_secondary; candidates,
+        scenarios, run_tag, nsim, enriched_path)
     expected_rows = length(candidates) * length(CI_CONTRASTS)
     Threads.@threads for scenario in scenarios
         reps = scenario.primary ? reps_primary : reps_secondary
         path = joinpath(directory, "raw_$(scenario.name).csv")
-        completed = bi_complete_replicates(path, expected_rows)
+        completed = bi_complete_replicates(path, scenario.name, indices[scenario.name], phase,
+            candidates, reps)
         lmm = ci_model(ci_design(scenario))
         started = time()
         for replicate in 1:reps
@@ -106,6 +126,9 @@ function bi_run(method, phase, replicate_function, candidates;
         end
     end
     raw = bi_combine_raw(directory, scenarios)
+    if phase == "pilot" && method in ("analytic", "bootstrap") && !isempty(raw)
+        CSV.write(joinpath(directory, "boundary_enriched.csv"), bv_enriched(raw))
+    end
     isempty(raw) || CSV.write(joinpath(directory, "summary.csv"), ci_summarize(raw))
     return raw
 end

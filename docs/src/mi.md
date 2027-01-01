@@ -21,6 +21,8 @@ Use `burnin` for MICE. For `:conditional`, independent draws are the default;
 `refine = true` enables a separate iterative imputation/refit refinement and is
 not a Markov-chain burn-in. `pool` applies Rubin rules and Barnard–Rubin degrees
 of freedom. `miboot` remains experimental and does not replace pooled inference.
+Each returned imputation owns its model journal: `result.lmm[i].log` records the
+fit and resulting θ for that imputation and is not overwritten by later fits.
 
 ## Conditional Gaussian imputation
 

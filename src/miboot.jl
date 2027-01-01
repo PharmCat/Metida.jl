@@ -562,7 +562,7 @@ function milmm(mi::MILMM; n = 100, verbose = true, rng = default_rng())
     ty  = Vector{Float64}(undef, max)
     for i = 1:n
         data, dv = generate_mi(rng, mi.data, mi.dv, mi.covstr.vcovblock, mi.mrs, rb, ty)
-        lmmi = LMM(mi.lmm.model, mi.f, mi.modstr, mi.covstr, data, dv, mi.lmm.nfixed, mi.lmm.rankx, mi.lmm.pivotvec, deepcopy(mi.lmm.result), mi.maxvcbl, mi.wts, mi.log)
+        lmmi = LMM(mi.lmm.model, mi.f, mi.modstr, mi.covstr, data, dv, mi.lmm.nfixed, mi.lmm.rankx, mi.lmm.pivotvec, deepcopy(mi.lmm.result), mi.maxvcbl, mi.wts, copy(mi.log))
         lmm[i] = lmmi
     end
     p = Progress(n, dt = 0.5,

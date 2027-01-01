@@ -2,9 +2,15 @@
 
 const SATTERTHWAITE_RHOTOL = 1e-8
 
+function _rho_boundary_indices(theta, ct, tolerance)
+    return findall(i -> ct[i] == :rho && 1.0 - abs(theta[i]) < tolerance, eachindex(theta))
+end
+
+_rho_boundary_indices(lmm, tolerance) =
+    _rho_boundary_indices(lmm.result.theta, lmm.covstr.ct, tolerance)
+
 function _satter_rho_boundary(lmm)
-    indices = findall(i -> lmm.covstr.ct[i] == :rho &&
-        1.0 - abs(lmm.result.theta[i]) < SATTERTHWAITE_RHOTOL, eachindex(lmm.result.theta))
+    indices = _rho_boundary_indices(lmm, SATTERTHWAITE_RHOTOL)
     isempty(indices) && return indices
     labels = join(["$i: $(strip(lmm.covstr.rcnames[i]))" for i in indices], ", ")
     msg = "Satterthwaite DF unavailable: estimated correlation parameter(s) on the boundary " *
