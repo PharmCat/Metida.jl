@@ -44,62 +44,12 @@ function _hessian_spectrum(lmm::LMM{T}) where T
     end
     H = lmm.result.h
     all(isfinite, H) || return nothing
-    n = size(H, 1)
-    s = Vector{T}(undef, n)
-    @inbounds for i in 1:n
-        d = H[i, i]
-        s[i] = d > eps(T) ? inv(sqrt(d)) : one(T)
-    end
-    # приведение к корреляционному виду
-    H_scaled = Matrix{T}(undef, n, n)
-    @inbounds for j in 1:n
-        sj = s[j]
-        for i in 1:j
-            val = s[i] * ((H[i, j] + H[j, i]) / 2) * sj
-            H_scaled[i, j] = val
-            H_scaled[j, i] = val
-        end
-    end
-    F = eigen(Symmetric(H_scaled))
-    scale = maximum(abs, F.values)
-    tol = scale * sqrt(eps(T)) * n
-    keep = findall(>(tol), F.values)
-
-    return F, keep, s
-end
-#=
-function _hessian_spectrum(lmm::LMM{T}) where T
-    if isnothing(lmm.result.h)
-        lmm.result.h = reml_hessian(lmm)
-    end
-    H = lmm.result.h
-    all(isfinite, H) || return nothing
     F = eigen(Symmetric((H .+ H') ./ 2))
     scale = maximum(abs, F.values)
     tol = scale * sqrt(eps(T)) * thetalength(lmm)
     keep = findall(x -> x > tol, F.values)
     return F, keep
 end
-=#
-function _log_unidentified!(logmsg::Function, lmm::LMM)
-    spectrum = _hessian_spectrum(lmm)
-    isnothing(spectrum) && return nothing
-    F, keep = spectrum # третья компонента s корректно игнорируется
-
-    n = thetalength(lmm)
-    for i in setdiff(1:n, keep)
-        weights = abs2.(view(F.vectors, :, i))
-        largest = maximum(weights)
-        dominant = findall(x -> x >= 0.25 * largest, weights)
-        labels = join(["$j: $(strip(lmm.covstr.rcnames[j]))" for j in dominant], ", ")
-        logmsg(LMMLogMsg(:WARN,
-            "Covariance parameters are not identifiable along Hessian direction $i " *
-            "(scaled eigenvalue $(F.values[i])); dominant parameter(s): $labels. " *
-            "Standard errors and degrees of freedom depending on this direction can be unreliable."))
-    end
-    return nothing
-end
-#=
 function _log_unidentified!(logmsg::Function, lmm::LMM)
     spectrum = _hessian_spectrum(lmm)
     isnothing(spectrum) && return nothing
@@ -115,9 +65,8 @@ function _log_unidentified!(logmsg::Function, lmm::LMM)
             "(eigenvalue $(F.values[i])); dominant parameter(s): $labels. " *
             "Standard errors and degrees of freedom depending on this direction can be unreliable."))
     end
-    nothing
+    return nothing
 end
-=#
 function getinvhes(lmm::LMM{T}) where T
     _log_unidentified!(msg -> lmmlog!(lmm, 1, msg), lmm)
     n = thetalength(lmm)
@@ -133,40 +82,7 @@ function getinvhes(lmm::LMM{T}) where T
         lmmlog!(lmm, 1, LMMLogMsg(:ERROR, "Hessian contains non-finite values; Satterthwaite DF not available."))
         return fill(T(NaN), n, n)
     end
-    F, keep, s = spectrum
-
-    if length(keep) < n
-        lmmlog!(lmm, 1, LMMLogMsg(:WARN, "Hessian rank deficient or not positive definite: $(length(keep)) of $n directions retained; Satterthwaite DF computed on a reduced set."))
-    end
-    if isempty(keep)
-        lmmlog!(lmm, 1, LMMLogMsg(:ERROR, "Hessian has no usable directions; Satterthwaite DF not available."))
-        return fill(T(NaN), n, n)
-    end
-
-    Q = s .* view(F.vectors, :, keep)
-    inv_vals = one(T) ./ view(F.values, keep)
-    invH = 2 .* (Q * Diagonal(inv_vals) * Q')
-
-    return (invH .+ invH') ./ 2
-end
-#=
-function getinvhes(lmm::LMM{T}) where T
-    _log_unidentified!(msg -> lmmlog!(lmm, 1, msg), lmm)
-    H = lmm.result.h
-    n = thetalength(lmm)
-
-    for i = 1:n
-        if lmm.covstr.ct[i] == :rho && 1.0 - abs(lmm.result.theta[i]) <= 1E-6
-            lmmlog!(lmm, 1, LMMLogMsg(:WARN, "Theta parameter $(i): 1 − |ρ̂| ≤ 1e-6 , results can be unstable."))
-        end
-    end
-
-    if !all(isfinite, H)
-        lmmlog!(lmm, 1, LMMLogMsg(:ERROR, "Hessian contains non-finite values; Satterthwaite DF not available."))
-        return fill(T(NaN), n, n)
-    end
-
-    F, keep = _hessian_spectrum(lmm)
+    F, keep = spectrum
 
     if length(keep) < n
         lmmlog!(lmm, 1, LMMLogMsg(:WARN, "Hessian rank deficient or not positive definite: $(length(keep)) of $n directions retained; Satterthwaite DF computed on a reduced set."))
@@ -179,7 +95,6 @@ function getinvhes(lmm::LMM{T}) where T
     Q = view(F.vectors, :, keep)
     return 2 .* (Q * Diagonal(one(T) ./ view(F.values, keep)) * Q')
 end
-=#
 """
     dof_satter(lmm::LMM{T}, l) where T
 

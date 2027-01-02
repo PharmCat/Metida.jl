@@ -938,10 +938,9 @@ end
         @test abs(first(ev)) < 1E-7 && last(ev) > 1.0
         @test 1E-9 < abs(qr(lmc.result.h).R[1,1]) < 1E-7
 
-        # What the log does say, and when: only on a request for a DF, and
-        # naming the DF rather than the standard errors. Unlike the warnings
-        # above this one does not depend on a threshold near zero - the rank is
-        # taken from a pivoted factorisation - and it holds under both flags.
+        # The DF diagnostic uses the Hessian spectrum with a tolerance tied to
+        # its original scale, excluding positive and negative numerical zeros
+        # consistently rather than relying on the optional fit-time warnings.
         Metida.dof_satter(lmc, 1)
         @test any(m -> occursin("Hessian rank deficient", m),
                   [string(l) for l in Metida.getlog(lmc)])
@@ -958,6 +957,32 @@ end
                 random = Metida.VarEffect(Metida.@covstr(formulation | subject), Metida.DIAG))
         Metida.fit!(full; io = IOBuffer())
         @test !any(m -> occursin("identif", m), string.(Metida.getlog(full)))
+    end
+
+    @testset "    positive numerical-zero Hessian direction is dropped" begin
+        lmc = Metida.LMM(@formula(var ~ period * formulation), df0;
+                random = Metida.VarEffect(Metida.@covstr(formulation + sequence | nosubj),
+                                          Metida.SI))
+        Metida.fit!(lmc; io = IOBuffer())
+        F = eigen(Symmetric(lmc.result.h))
+        values = copy(F.values)
+        values[1] = 1E-7
+        lmc.result.h = F.vectors * Diagonal(values) * transpose(F.vectors)
+        lmc.result.grc = nothing
+
+        # This value is above the failed scaled threshold but below the
+        # original-scale threshold, and reproduced the seven CI failures.
+        @test values[1] > 2sqrt(eps())
+        @test values[1] < maximum(abs, values) * sqrt(eps()) * length(values)
+        spectrum, keep = Metida._hessian_spectrum(lmc)
+        @test spectrum.values ≈ values
+        @test keep == [2]
+        residual = Metida.dof_residual(lmc)
+        @test all(==(residual), Metida.dof_satter(lmc))
+        @test all(==(residual), Metida.typeiii(lmc).df)
+        @test Metida.dof_satter(lmc, Matrix{Float64}(I, Metida.coefn(lmc), Metida.coefn(lmc))) == residual
+        @test any(m -> occursin("Hessian rank deficient", m),
+                  [string(l) for l in Metida.getlog(lmc)])
     end
 
     # --------------------------- coeftable ignores DF, confint does not --------
